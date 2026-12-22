@@ -21,6 +21,14 @@ pk_cpu_test(sweepr_core) # times the DSP against a CPU budget
 add_executable(sweepr_analyze tools/analyze.cpp)
 target_link_libraries(sweepr_analyze PRIVATE sweepr_core)
 
+# the disting NT plug-in (nt/, built for the module by nt/Makefile), held to the desktop engine
+if(NOT MSVC) # (it is written for GCC, the module's compiler, and Clang)
+    add_executable(sweepr_nt_tests nt/tests/nt_tests.cpp)
+    target_include_directories(sweepr_nt_tests PRIVATE ${CMAKE_SOURCE_DIR}/third_party/distingnt/include)
+    target_link_libraries(sweepr_nt_tests PRIVATE sweepr_core)
+    add_test(NAME sweepr_nt COMMAND sweepr_nt_tests)
+endif()
+
 if(NOT PK_BUILD_PLUGINS)
     return()
 endif()

@@ -6,6 +6,8 @@ After the two bands the sound goes through a tape stage: drive into a fast level
 holds the level, then softer highs as the tape **Speed** comes down. Put it on a bass and
 a boost and a cut roll over the harmonics with the beat; the curve on the display moves with them. Install
 instructions are in the [top-level README](../../README.md).
+There is also a version for the disting NT Eurorack module, whose LFOs can move the gain too:
+[nt/README.md](nt/README.md).
 
 ![sweepr](../../docs/sweepr/ui_sweepr.png)
 
