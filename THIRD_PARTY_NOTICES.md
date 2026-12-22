@@ -33,3 +33,6 @@
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
   ```
+- **disting NT C++ API** (`third_party/distingnt/include/distingnt/api.h`) by Expert Sleepers Ltd (MIT licence,
+  in the file) — https://github.com/expertsleepersltd/distingNT_API. Only the disting NT plug-ins
+  (`plugins/tapr/nt`, `plugins/sweepr/nt`) use it. It is not made or endorsed by Expert Sleepers.

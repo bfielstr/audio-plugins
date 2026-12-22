@@ -16,6 +16,14 @@ target_link_libraries(tapr_tests PRIVATE tapr_core)
 add_test(NAME tapr_core COMMAND tapr_tests)
 pk_cpu_test(tapr_core) # times the DSP against a CPU budget
 
+# the disting NT plug-in (nt/, built for the module by nt/Makefile), held to the desktop engine
+if(NOT MSVC) # (it is written for GCC, the module's compiler, and Clang)
+    add_executable(tapr_nt_tests nt/tests/nt_tests.cpp)
+    target_include_directories(tapr_nt_tests PRIVATE ${CMAKE_SOURCE_DIR}/third_party/distingnt/include)
+    target_link_libraries(tapr_nt_tests PRIVATE tapr_core)
+    add_test(NAME tapr_nt COMMAND tapr_nt_tests)
+endif()
+
 if(NOT PK_BUILD_PLUGINS)
     return()
 endif()

@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@NAME@ on the disting NT: simulation</title>
+<style>
+:root { --bg:#d9dbd6; --ink:#1b1d1c; --soft:#5a5f5c; --panel:#17191a; --line:#a9ada8; --lamp:#ffd9a0; color-scheme:light; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 "Avenir Next","Segoe UI",system-ui,sans-serif; }
+main { max-width:1060px; margin:0 auto; padding:28px 16px 48px; }
+h1 { font-size:24px; line-height:1.2; margin:0 0 4px; font-weight:600; }
+p { margin:0; max-width:68ch; color:var(--soft); }
+.bench { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(250px,1fr); gap:28px; margin-top:22px; align-items:start; }
+.module { background:var(--panel); border-radius:5px; padding:20px; color:#e9e6df; box-shadow:0 10px 24px -12px #0009; }
+#screen { width:100%; display:block; aspect-ratio:4/1; background:#040404; border-radius:3px; }
+.row { display:grid; grid-template-columns:repeat(3,1fr); margin-top:20px; justify-items:center; }
+.row.two { grid-template-columns:repeat(2,1fr); }
+.ctl { display:flex; flex-direction:column; align-items:center; gap:6px; font-size:13px; text-align:center; min-width:0; max-width:100%; }
+.ctl small { color:#a5a8a3; font-size:12px; font-variant-numeric:tabular-nums; }
+.knob { width:76px; height:76px; border-radius:50%; border:0; padding:0; background:#2b2e2f; box-shadow:inset 0 0 0 3px #44494a,0 4px 8px #0007; position:relative; cursor:ns-resize; touch-action:none; }
+.knob i { position:absolute; left:50%; top:8px; width:4px; height:24px; margin-left:-2px; border-radius:2px; background:var(--lamp); transform-origin:50% 30px; }
+.enc i { height:14px; background:#cfd2cc; transform-origin:50% 21px; }
+.turn { display:flex; align-items:center; gap:10px; }
+.turn button { width:36px; height:36px; border-radius:50%; border:1px solid #555b5c; background:none; color:#e9e6df; font-size:18px; cursor:pointer; }
+.turn .enc { width:58px; height:58px; border:0; background:#2b2e2f; cursor:ns-resize; }
+:focus-visible { outline:3px solid #2f7bd9; outline-offset:2px; }
+.banks { display:flex; gap:6px; margin:14px 0 18px; }
+.banks button { flex:1; font:inherit; font-size:13px; font-weight:600; min-height:36px; padding:4px 2px; border-radius:4px; border:1px solid #555b5c; background:none; color:#e9e6df; cursor:pointer; }
+.banks button[aria-pressed=true] { background:var(--lamp); border-color:var(--lamp); color:#16130c; }
+.jacks { margin-top:20px; padding-top:14px; border-top:1px solid #3a3f40; }
+.jacks h2 { font-size:13px; font-weight:600; margin:0 0 8px; }
+.jacks h2 small { font-weight:400; color:#a5a8a3; }
+.jacks h2 + div + h2 { margin-top:16px; }
+.holes { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:10px 2px; }
+.jack { display:flex; flex-direction:column; align-items:center; position:relative; font-size:11px; line-height:1.35; min-height:86px; text-align:center; }
+.hole { width:36px; height:36px; margin:3px 0 4px; border-radius:50%; border:4px solid #8d928e; background:#050505; padding:0; position:relative; }
+.hole i { position:absolute; inset:4px; border-radius:50%; background:var(--plug,transparent); }
+.jack .led { position:absolute; top:3px; right:max(0px,calc(50% - 24px)); width:8px; height:8px; border-radius:50%; background:#3a3f40; }
+.jack select { position:absolute; inset:0; width:100%; height:100%; min-height:0; opacity:0; cursor:pointer; }
+.jack select:focus-visible ~ .hole { outline:3px solid #7db4f5; outline-offset:2px; }
+button.hole { cursor:pointer; }
+button.hole::after { content:""; position:absolute; inset:-8px; }
+.jack .cable { color:#a5a8a3; }
+.side { display:grid; gap:16px; }
+[hidden] { display:none !important; }
+label { display:grid; gap:4px; font-weight:500; }
+label output { font-weight:400; color:var(--soft); float:right; font-variant-numeric:tabular-nums; }
+select,input[type=file],.go { font:inherit; width:100%; min-height:40px; border-radius:4px; border:1px solid var(--line); background:#f1f2ee; color:inherit; padding:6px 10px; }
+input[type=range] { width:100%; accent-color:#1b1d1c; margin:6px 0; }
+.go { background:var(--ink); color:#fff; border-color:var(--ink); font-weight:600; min-height:46px; cursor:pointer; }
+.check { display:flex; align-items:center; gap:8px; min-height:32px; }
+.check input { width:18px; height:18px; accent-color:#1b1d1c; }
+.lfoBox { margin-top:26px; }
+.lfoBox h2 { font-size:15px; margin:0 0 8px; font-weight:600; }
+.lfoBox small { font-weight:400; font-size:13px; color:var(--soft); }
+#lfos { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:18px 24px; }
+.lfo { border:0; padding:0; margin:0; min-width:0; display:grid; gap:8px; }
+.lfo legend { font-weight:600; padding:0; margin-bottom:6px; }
+.lfo legend i { display:inline-block; width:14px; height:14px; border-radius:50%; background:var(--plug); box-shadow:0 0 0 3px #1b1d1c; margin:0 10px 0 3px; vertical-align:-1px; }
+.scope { margin-top:26px; }
+.scope h2 { font-size:15px; margin:0 0 6px; font-weight:600; }
+#scope { width:100%; height:190px; display:block; background:#f1f2ee; border-radius:4px; }
+.key { display:flex; flex-wrap:wrap; gap:4px 20px; font-size:13px; color:var(--soft); margin-top:6px; font-variant-numeric:tabular-nums; }
+.key b { display:inline-block; width:18px; height:3px; vertical-align:middle; margin-right:6px; }
+#error { color:#a11; font-weight:600; }
+@media (max-width:760px) { .holes { grid-template-columns:repeat(6,minmax(0,1fr)); } .bench { grid-template-columns:1fr; } .module { padding:14px 12px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>@NAME@ on the disting NT</h1>
+<p>A simulation that runs the plug-in's own code. Press Play, then turn the pots: drag up and down, or click one and use the arrow keys. <span id="press"></span></p>
+<p id="error" role="alert"></p>
+<div class="bench">
+  <section class="module" aria-label="The module">
+    <canvas id="screen" width="1024" height="256" role="img" aria-label="The module's display"></canvas>
+    <div class="banks" id="banks" role="group" aria-label="What the pots set"></div>
+    <div class="row" id="pots"></div>
+    <div class="row two" id="encs"></div>
+    <div class="jacks">
+      <h2>Inputs <small>Click one to choose its cable</small></h2>
+      <div class="holes" id="ins"></div>
+      <h2>Outputs <small>Click one to plug your headphones in (7 and 8 are on the breakout)</small></h2>
+      <div class="holes" id="outs"></div>
+    </div>
+  </section>
+  <section class="side" aria-label="Sound">
+    <button class="go" id="play">Play</button>
+    <label>Sound
+      <select id="source"><option value="groove">Drums and bass</option><option value="bass">Saw bass</option><option value="saws">Detuned saws, F1</option><option value="sine">Sine, 110 Hz</option><option value="file">My own audio file</option></select>
+    </label>
+    <input type="file" id="file" accept="audio/*" aria-label="Audio file" hidden>
+    <label><span>Sound level <output id="involts"></output></span><input type="range" id="level" min="0.1" max="10" step="0.1" value="5"></label>
+    <label id="tempoRow" hidden><span>Clock tempo <output id="tempoText"></output></span><input type="range" id="tempo" min="60" max="180" step="1" value="120"></label>
+    <label><span>Listening volume <output id="vol"></output></span><input type="range" id="volume" min="0" max="100" value="35"></label>
+    <label class="check"><input type="checkbox" id="bypass">Hear the plug-in's input instead</label>
+    <label>Settings to try
+      <select id="preset"></select>
+    </label>
+  </section>
+</div>
+<section id="lfoBox" class="lfoBox" hidden><h2>LFOs to patch <small>Click any input jack, 5 to 12 for the modulators, and choose one</small></h2><div id="lfos"></div></section>
+<section class="scope">
+  <h2 id="scopeTitle"></h2>
+  <canvas id="scope" role="img" aria-label="Oscilloscope of the input and output"></canvas>
+  <div class="key"><span><b style="background:#9aa09b"></b>Input <span id="pin"></span></span><span><b style="background:#b4500f"></b>Output <span id="pout"></span></span><span>Leveller <span id="gr"></span></span></div>
+</section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const NAME = "@NAME@", SWEEPS = NAME === "sweepr";
+const PRESETS = SWEEPS ? {
+  "Default": {},
+  "Gain swells with the sweep": {"A Gain":40, "A Gain depth":120, "B Gain":-60, "B Gain depth":-90},
+  "Gain only": {"A Freq depth":0, "A Gain":0, "A Gain depth":150, "A Rate":639, "B Freq depth":0, "B Gain":0, "B Gain depth":120, "B Rate":639, "B Phase":180, "Drive":600},
+  "B against A": {"LFO Link":1, "B Phase":180, "A Gain":130, "B Gain":-150, "A Gain depth":60, "B Gain depth":60, "A Freq depth":100, "B Freq depth":100, "A Rate":722},
+  "In time with the clock": {"A Sync":1, "B Sync":1, "A Division":8, "B Division":11},
+  "Clean Sweep": {"A Freq":413, "A Q":664, "A Gain":120, "A Rate":472, "B Gain":0, "B Freq depth":0, "Tape":0},
+  "Slow Wobble": {"A Freq":208, "A Q":332, "B Q":445, "A Gain":130, "B Gain":-150, "A Rate":472, "A Shape":1, "A Freq depth":150, "B Rate":388, "B Shape":1, "B Freq depth":-100, "Drive":600},
+  "Talking Mids": {"A Freq":502, "A Q":552, "A Gain":120, "B Freq":612, "B Q":595, "B Gain":-100, "A Rate":722, "A Shape":6, "A Freq depth":150, "B Freq depth":150, "B Phase":180, "LFO Link":1, "Drive":500, "Compression":200},
+  "Dark Tape": {"A Freq":208, "A Q":332, "B Q":445, "A Gain":130, "B Gain":-150, "A Rate":388, "A Freq depth":50, "B Rate":388, "B Freq depth":50, "B Phase":90, "Drive":850, "Speed":250, "Compression":600}
+} : {
+  "Default": {}, "Hot Tape": {Drive:950, Compression:150, Speed:900}, "Soft Tape": {Drive:550, Compression:800, Speed:550},
+  "Square Clip": {Drive:1000, Compression:0, Speed:1000, Mix:500}, "Bus Glue": {Drive:450, Compression:600, Comp:1, Mix:400, Output:-10},
+  "Warm Body": {Lo:60, Hi:-60}, "Mid Grit": {Mid:90, Lo:-40, Place:0, Drive:700},
+  "Telephone": {Lo:-180, Mid:80, Hi:-120, Speed:350, Drive:850, Output:0}
+};
+// sweepr starts with a clock and a reset patched (for when Sync is on): its Clock settings for the cables below
+// the pots' banks: a name, the pot that is pressed for it, and what its middle pot then sets
+const BANKS = SWEEPS ? [["Band A", 0, "A Q"], ["A LFO", 0, "A Freq depth"], ["Band B", 1, "B Q"], ["B LFO", 1, "B Freq depth"], ["Tape", 2, "Speed"]] : [["Tape", 0, "Speed"], ["EQ", 0, "Mid"]];
+const PATCH = SWEEPS ? {"Clock":1, "Clock pulse":1, "Clock input":3, "Reset input":4} : {};
+let bpm = 120, clockAt = 0;
+// what is plugged into each input, and (the first the left ear, the second the right) the outputs listened to
+const CABLES = {none: ["No cable", ""], sound: ["Sound", "#ff9d3b"], noise: ["Noise", "#d5d8d3"], clock: ["Clock, 1/16", "#5aa9ff"], reset: ["Reset, at Play", "#6fd08c"]};
+// four LFOs to patch: a shape, a rate (Hz) and a level (volts, up and down)
+const SHAPES = {Sine: p => Math.sin(2 * Math.PI * p), Triangle: p => 1 - 4 * Math.abs((p + 0.75) % 1 - 0.5), "Saw up": p => 2 * p - 1, "Saw down": p => 1 - 2 * p, Square: p => p < 0.5 ? 1 : -1, Random: null};
+const LFOS = SWEEPS ? [["Sine", 0.2, "#ff7ab0"], ["Triangle", 1, "#c79bff"], ["Random", 4, "#ffe25a"], ["Square", 2, "#5ce0d2"]].map(([shape, hz, col], i) => ({shape, hz, volts: 2, col, name: "LFO " + (i + 1), phase: 0, held: 0.3, now: 0})) : [];
+LFOS.forEach((l, i) => { CABLES["lfo" + i] = [l.name, l.col]; });
+const cables = SWEEPS ? ["sound", "sound", "clock", "reset"] : ["sound", "sound"];
+while (cables.length < 12) cables.push("none");
+let heard = [1, 2];
+const levels = new Float32Array(20);
+const RATE = 48000, N = 128;
+let w, texts = [], params = [], at = 0, ctx, node, playing = false, source, pos = 0, peakIn = 0, peakOut = 0;
+const HIST = 8192, hin = new Float32Array(HIST), hout = new Float32Array(HIST); let hpos = 0;
+const str = p => { const m = new Uint8Array(w.memory.buffer); let e = p; while (m[e]) ++e; return new TextDecoder().decode(m.subarray(p, e)); };
+
+function valueText(p) {
+  const t = w.valueText(p); if (t) return str(t);
+  const v = w.value(p), unit = w.info(p, 2), s = w.info(p, 3);
+  if (unit === 1) return str(w.choice(p, v));
+  if (unit === 104) return v ? "Replace" : "Add";
+  if (unit >= 100) return v === 0 ? "None" : v <= 12 ? "Input " + v : v <= 20 ? "Output " + (v - 12) : "Aux " + (v - 20);
+  return (v / 10 ** s).toFixed(s) + ({2:" dB", 4:" %", 13:" V", 14:" BPM", 15:"\u00b0"}[unit] || "");
+}
+
+// ---- sound: mono sources peaking at 1, played into both inputs at the level set
+function groove(kind) {
+  const beat = RATE * 60 / bpm, len = Math.round(beat * 8), x = new Float32Array(len), step = beat / 4;
+  if (kind === "sine") { const y = new Float32Array(RATE); return y.map((_, i) => Math.sin(2 * Math.PI * 110 * i / RATE)); }
+  if (kind === "saws") { // F1 (43.65 Hz) and one 10 cents to each side; 20 s, a whole number of cycles of each, so the loop has no seam
+    const y = new Float32Array(RATE * 20);
+    for (const [hz, gain, start] of [[43.65, 1, 0], [43.4, 0.8, 0.37], [43.9, 0.8, 0.71]]) {
+      const d = hz / RATE;
+      for (let i = 0; i < y.length; ++i) {
+        const p = (start + i * d) % 1; let v = 2 * p - 1;
+        if (p < d) { const t = p / d; v -= 2 * t - t * t - 1; } else if (p > 1 - d) { const t = (p - 1) / d; v -= t * t + 2 * t + 1; } // (its step rounded off, against aliasing)
+        y[i] += v * gain;
+      }
+    }
+    return normal(y);
+  }
+  const notes = [36,0,36,0,0,39,0,36,0,36,0,43,0,41,39,0, 36,0,36,0,0,39,0,36,0,34,0,34,0,31,34,0];
+  let ph = 0, lp = 0, hz = 65, env = 0, last = -1;
+  for (let i = 0; i < len; ++i) {
+    const s = Math.floor(i / step) % 32, t = (i % step) / RATE;
+    if (s !== last) { last = s; if (notes[s]) { hz = 440 * 2 ** ((notes[s] - 69) / 12); env = 1; } }
+    env *= 0.99992; ph = (ph + hz / RATE) % 1;
+    lp += ((2 * ph - 1) - lp) * (0.03 + 0.2 * env * env);
+    let y = lp * env * 0.55;
+    if (kind === "groove") {
+      const kb = (i % (beat * 1)) / RATE, k = Math.exp(-kb * 9);
+      y = y * 0.7 + Math.sin(2 * Math.PI * (48 * kb + 5 * (1 - Math.exp(-kb * 35)))) * k * 0.75;
+      const sn = ((i + beat) % (beat * 2)) / RATE; y += (Math.random() * 2 - 1) * Math.exp(-sn * 22) * 0.4 + Math.sin(2 * Math.PI * 190 * sn) * Math.exp(-sn * 25) * 0.3;
+      if (s % 2 === 0) y += (Math.random() * 2 - 1) * Math.exp(-t * 90) * 0.13;
+    }
+    x[i] = y;
+  }
+  return normal(x);
+}
+function normal(x) { let m = 1e-9; for (const v of x) m = Math.max(m, Math.abs(v)); return x.map(v => v / m); }
+
+function routed(name) { const q = params.find(z => z.name === name); return w.value(q.p); } // a bus, 1 up (0: none)
+function feed(bus, volts) { // 128 frames into the input jacks; a clock runs whether or not the sound plays
+  const gap = RATE * 15 / bpm;
+  for (let i = 0; i < N; ++i, ++clockAt) {
+    const v = playing && source ? source[pos] * volts : 0;
+    if (playing && source) pos = (pos + 1) % source.length;
+    for (const l of LFOS) {
+      l.phase += l.hz / RATE; if (l.phase >= 1) { l.phase -= 1; l.held = Math.random() * 2 - 1; }
+      l.now = l.volts * (SHAPES[l.shape] ? SHAPES[l.shape](l.phase) : l.held);
+    }
+    for (let j = 0; j < 12; ++j) {
+      const c = cables[j];
+      bus[j * N + i] = c.startsWith("lfo") ? LFOS[c[3]].now : c === "clock" ? (clockAt % gap < 240 ? 5 : 0) : !playing || c === "none" ? 0 : c === "sound" ? v : c === "noise" ? (Math.random() * 2 - 1) * volts : clockAt < 240 ? 5 : 0;
+    }
+  }
+}
+function audio(ev) {
+  const l = ev.outputBuffer.getChannelData(0), r = ev.outputBuffer.getChannelData(1);
+  const bus = new Float32Array(w.memory.buffer, w.bus(), 64 * N), volts = +$("level").value;
+  const vol = ($("volume").value / 100) ** 2 / 5, dry = $("bypass").checked; // 5 V: full scale
+  const inL = routed("Left input"), inR = routed("Right input") || inL;
+  const ears = dry ? [inL, inR] : heard.length ? [12 + heard[0], 12 + (heard[1] || heard[0])] : null;
+  const seen = 12 + (heard[0] || routed("Left output") || 1);
+  for (let a = 0; a < l.length; a += N) {
+    feed(bus, volts);
+    const inputs = bus.slice(0, 12 * N), at = b => b <= 12 ? inputs.subarray((b - 1) * N, b * N) : bus.subarray((b - 1) * N, b * N);
+    w.step();
+    const x = at(inL), y = at(seen), el = ears && at(ears[0]), er = ears && at(ears[1]);
+    for (let j = 0; j < 20; ++j) for (const v of at(j + 1)) levels[j] = Math.max(levels[j], Math.abs(v));
+    for (let i = 0; i < N; ++i) {
+      hin[hpos] = x[i]; hout[hpos] = y[i]; hpos = (hpos + 1) % HIST;
+      peakIn = Math.max(peakIn, Math.abs(x[i])); peakOut = Math.max(peakOut, Math.abs(y[i]));
+      l[a + i] = ears ? Math.max(-1, Math.min(1, el[i] * vol)) : 0; r[a + i] = ears ? Math.max(-1, Math.min(1, er[i] * vol)) : 0;
+    }
+  }
+}
+async function play() {
+  if (!ctx) {
+    ctx = new AudioContext({sampleRate: RATE});
+    node = ctx.createScriptProcessor(1024, 0, 2); node.onaudioprocess = audio; node.connect(ctx.destination);
+  }
+  await ctx.resume();
+  playing = !playing; if (playing) { pos = 0; clockAt = 0; } $("play").textContent = playing ? "Stop" : "Play";
+}
+
+// ---- controls
+function dragger(el, turn, press) {
+  let y = null, from = 0, turning = false; // (a press may wobble: a turn begins 6 px away)
+  el.addEventListener("pointerdown", e => { el.focus(); y = from = e.clientY; turning = false; el.setPointerCapture(e.pointerId); });
+  el.addEventListener("pointermove", e => { if (y === null) return; if (!turning && Math.abs(e.clientY - from) < 6) return; turning = true; const d = y - e.clientY; y = e.clientY; if (d) turn(d); });
+  el.addEventListener("pointerup", () => { if (y !== null && !turning && press) press(); y = null; });
+  el.addEventListener("pointercancel", () => { y = null; });
+  el.addEventListener("keydown", e => {
+    const d = {ArrowUp:2, ArrowRight:2, ArrowDown:-2, ArrowLeft:-2, PageUp:20, PageDown:-20}[e.key];
+    if (d) { e.preventDefault(); turn(d); } else if (press && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); press(); }
+  });
+}
+const pots = () => new Float32Array(w.memory.buffer, w.pots(), 3);
+function buildControls() {
+  for (let i = 0; i < 3; ++i) {
+    const c = document.createElement("div"); c.className = "ctl";
+    c.innerHTML = `<button class="knob" id="pot${i}" role="slider" aria-valuemin="0" aria-valuemax="100"><i></i></button><span id="pn${i}"></span><small id="pv${i}"></small>`;
+    $("pots").append(c);
+    dragger($("pot" + i), d => { w.pot(i, Math.max(0, Math.min(1, pots()[i] + d / 200)), 0); select(w.potParam(i)); }, () => pressPot(i));
+  }
+  for (const [label, pot, middle] of BANKS) {
+    const b = document.createElement("button"); b.textContent = label; $("banks").append(b);
+    b.onclick = () => { for (let k = 0; k < 2 && str(w.name(w.potParam(1))) !== middle; ++k) pressPot(pot); };
+  }
+  [["Parameter", d => { at = (at + d + params.length) % params.length; }], ["Value", d => {
+    const p = params[at].p, range = w.info(p, 1) - w.info(p, 0); w.set(p, w.value(p) + d * Math.max(1, Math.round(range / 200))); w.syncPots();
+  }]].forEach(([label, turn], k) => {
+    const c = document.createElement("div"); c.className = "ctl";
+    c.innerHTML = `<div class="turn"><button aria-label="${label} down">&minus;</button><button class="knob enc" aria-label="${label} encoder"><i></i></button><button aria-label="${label} up">+</button></div><span>${label}</span>`;
+    $("encs").append(c);
+    const [down, enc, up] = c.querySelectorAll("button"); let angle = 0, acc = 0;
+    const go = d => { angle += d * 18; enc.firstChild.style.transform = `rotate(${angle}deg)`; turn(d); };
+    down.onclick = () => go(-1); up.onclick = () => go(1);
+    dragger(enc, d => { acc += d; const n = Math.trunc(acc / (k ? 2 : 10)); if (Math.abs(d) <= 3 && n === 0) { return; } acc -= n * (k ? 2 : 10); if (n) go(n); });
+  });
+}
+function buildJacks() {
+  for (let j = 1; j <= 20; ++j) {
+    const out = j > 12, n = out ? j - 12 : j, c = document.createElement("div"); c.className = "jack"; c.id = "jack" + j;
+    c.innerHTML = out ? `<span>${n}</span><button class="hole"><i></i></button><span class="led"></span><b></b><span class="cable"></span>`
+                      : `<select></select><span>${n}</span><span class="hole"><i></i></span><span class="led"></span><b></b><span class="cable"></span>`;
+    $(out ? "outs" : "ins").append(c);
+    if (out) c.querySelector("button").onclick = () => { heard = heard.includes(n) ? heard.filter(h => h !== n) : [...heard, n].slice(-2).sort((a, b) => a - b); };
+    else {
+      const e = c.querySelector("select");
+      for (const k in CABLES) if (SWEEPS || (k !== "clock" && k !== "reset")) e.add(new Option(CABLES[k][0], k));
+      e.value = cables[n - 1]; e.onchange = () => { cables[n - 1] = e.value; };
+    }
+  }
+}
+// each jack: what the plug-in uses it for (its Routing and Clock settings), what is plugged in, how much passes
+function drawJacks() {
+  const roles = Array.from({length: 21}, () => []);
+  for (const q of params) { const u = w.info(q.p, 2), v = w.value(q.p); if (u >= 100 && u <= 103 && v >= 1 && v <= 20) { const cv = /^CV \d input$/.test(q.name), to = cv && valueText(q.p + 1); if (to !== "Off") roles[v].push(cv ? to : q.name.replace(/ (input|output)$/, "")); } }
+  for (let j = 1; j <= 20; ++j) {
+    const c = $("jack" + j), out = j > 12, ear = heard.indexOf(j - 12), k = cables[j - 1];
+    const plugged = out ? (ear < 0 ? "" : heard.length === 1 ? "Both ears" : ear ? "R ear" : "L ear") : k === "none" ? "" : CABLES[k][0].split(",")[0];
+    const role = roles[j].join(", "), lit = Math.min(1, levels[j - 1] / 5);
+    c.querySelector("i").style.setProperty("--plug", out ? (ear < 0 ? "transparent" : "#e9e6df") : CABLES[k][1] || "transparent");
+    c.querySelector("b").textContent = role; c.querySelector(".cable").textContent = plugged;
+    c.querySelector(".led").style.background = `color-mix(in srgb, #6ef08a ${Math.round(100 * Math.sqrt(lit))}%, #3a3f40)`;
+    const e = c.querySelector(out ? "button" : "select");
+    e.setAttribute("aria-label", `${out ? "Output" : "Input"} ${out ? j - 12 : j}${role ? ", " + role : ""}`); if (out) e.setAttribute("aria-pressed", ear >= 0);
+    levels[j - 1] *= 0.88;
+  }
+  const i = routed("Left input"), o = heard[0] || routed("Left output") || 1;
+  $("scopeTitle").textContent = `${i > 12 ? "Bus " + i : "Input " + i} and output ${o > 8 ? "" : o}`;
+}
+function buildLfos() {
+  $("lfoBox").hidden = !LFOS.length;
+  LFOS.forEach((l, i) => {
+    const d = document.createElement("fieldset"); d.className = "lfo"; d.style.setProperty("--plug", l.col);
+    d.innerHTML = `<legend><i></i>${l.name} <small></small></legend><select aria-label="${l.name} shape"></select><label><span>Rate <output></output></span><input type="range" min="0" max="1000"></label><label><span>Level <output></output></span><input type="range" min="0" max="5" step="0.1"></label>`;
+    const [rate, level] = d.querySelectorAll("input"), [hz, volts] = d.querySelectorAll("output"), shape = d.querySelector("select");
+    for (const k in SHAPES) shape.add(new Option(k)); shape.value = l.shape; shape.onchange = () => { l.shape = shape.value; };
+    const show = () => { hz.textContent = l.hz.toFixed(l.hz < 1 ? 2 : 1) + " Hz"; volts.textContent = "\u00b1" + l.volts.toFixed(1) + " V"; };
+    rate.value = 1000 * Math.log(l.hz / 0.02) / Math.log(1000); level.value = l.volts; // 0.02 .. 20 Hz
+    rate.oninput = () => { l.hz = 0.02 * 1000 ** (rate.value / 1000); show(); }; level.oninput = () => { l.volts = +level.value; show(); };
+    show(); $("lfos").append(d);
+  });
+}
+function drawLfos() {
+  LFOS.forEach((l, i) => {
+    const to = cables.flatMap((c, j) => c === "lfo" + i ? [j + 1] : []);
+    $("lfos").children[i].querySelector("small").textContent = to.length ? "into " + to.join(", ") : "not patched";
+    $("lfos").children[i].querySelector("i").style.opacity = 0.25 + 0.75 * Math.max(0, Math.min(1, 0.5 + l.now / 10));
+  });
+}
+function pressPot(i) { w.pot(i, pots()[i], 1); select(w.potParam(0)); } // (the top line and the Value knob follow)
+function select(p) { at = params.findIndex(q => q.p === p); }
+
+// ---- drawing
+const sc = $("screen").getContext("2d");
+const shade = c => { const v = c / 15; return `rgb(${Math.round(255 * v)},${Math.round(232 * v)},${Math.round(196 * v)})`; };
+function drawScreen() {
+  texts = []; w.draw();
+  const m = new Uint8Array(w.memory.buffer, w.screen(), 8192);
+  sc.fillStyle = "#040404"; sc.fillRect(0, 0, 1024, 256);
+  for (let y = 0; y < 64; ++y) for (let x = 0; x < 256; ++x) {
+    const b = m[y * 128 + (x >> 1)], c = x & 1 ? b & 15 : b >> 4;
+    if (c) { sc.fillStyle = shade(c); sc.fillRect(x * 4, y * 4, 3.5, 3.5); }
+  }
+  const put = (x, y, s, c, align, size) => { sc.font = `500 ${size}px Menlo,Consolas,monospace`; sc.textAlign = ["left", "center", "right"][align]; sc.fillStyle = shade(c); sc.fillText(s, x * 4, y * 4); };
+  for (const t of texts) put(t.x, t.y, t.s, t.c, t.a, t.z === 0 ? 24 : t.z === 1 ? 34 : 84);
+  // (the line the module itself draws above a plug-in's display)
+  const q = params[at]; put(1, 9, q.page + ": " + q.name, 11, 0, 34); put(255, 9, valueText(q.p), 15, 2, 34);
+}
+function drawScope() {
+  const c = $("scope"), dpr = Math.min(2, devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight;
+  if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const Y = v => H / 2 - v / 10 * (H / 2 - 6);
+  g.font = "12px system-ui"; g.fillStyle = "#5a5f5c";
+  for (const v of [-10, -5, 0, 5, 10]) { g.strokeStyle = v ? "#dcded8" : "#b9bdb7"; g.beginPath(); g.moveTo(44, Y(v)); g.lineTo(W, Y(v)); g.stroke(); g.fillText(v + " V", 6, Math.min(H - 4, Math.max(12, Y(v) + 4))); }
+  const show = 1440, a = i => (hpos + HIST - show - 1500 + i) % HIST; let t = 0; // 30 ms
+  while (t < 1400 && !(hin[a(t)] <= 0 && hin[a(t + 1)] > 0)) ++t;
+  for (const [h, col, shift] of [[hin, "#9aa09b", 0], [hout, "#b4500f", 37]]) { // (37 samples: tapr's own delay)
+    g.strokeStyle = col; g.lineWidth = 1.75; g.beginPath();
+    for (let i = 0; i < show; ++i) { const x = 44 + i / show * (W - 44), y = Y(Math.max(-10.5, Math.min(10.5, h[a(t + i + shift)]))); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+  }
+}
+let slow = 0, ran = 0;
+function frame() {
+  if (!ctx) { // (the module runs the plug-in all the time, so before Play it runs here, at the same speed)
+    const due = Math.floor(performance.now() * RATE / 1000 / N); ran = Math.max(ran, due - 40);
+    for (; ran < due; ++ran) { feed(new Float32Array(w.memory.buffer, w.bus(), 64 * N), 0); w.step(); }
+  }
+  drawScreen(); drawScope(); drawJacks(); drawLfos();
+  for (let i = 0; i < 3; ++i) {
+    const p = w.potParam(i), v = pots()[i], name = str(w.name(p));
+    $("pot" + i).firstChild.style.transform = `rotate(${-140 + 280 * v}deg)`;
+    $("pn" + i).textContent = name; $("pv" + i).textContent = valueText(p);
+    $("pot" + i).setAttribute("aria-label", name); $("pot" + i).setAttribute("aria-valuenow", Math.round(v * 100)); $("pot" + i).setAttribute("aria-valuetext", valueText(p));
+  }
+  const middle = str(w.name(w.potParam(1))); BANKS.forEach((b, i) => $("banks").children[i].setAttribute("aria-pressed", b[2] === middle));
+  if (++slow % 12 === 0) { $("pin").textContent = peakIn.toFixed(1) + " V peak"; $("pout").textContent = peakOut.toFixed(1) + " V peak"; $("gr").textContent = w.gainDb().toFixed(1) + " dB"; peakIn = peakOut = 0; }
+  $("tempoText").textContent = bpm + " BPM"; $("involts").textContent = (+$("level").value).toFixed(1) + " V peak"; $("vol").textContent = $("volume").value + " %";
+  requestAnimationFrame(frame);
+}
+
+function apply(values) {
+  for (const q of params) if (q.page !== "Routing" && !(q.name in PATCH)) w.set(q.p, values[q.name] ?? w.info(q.p, 4));
+  w.syncPots();
+}
+async function start() {
+  const bytes = Uint8Array.from(atob("@WASM@"), c => c.charCodeAt(0));
+  const made = await WebAssembly.instantiate(bytes, {env: {text: (x, y, s, c, a, z) => texts.push({x, y, s: str(s), c, a, z})}});
+  w = made.instance.exports; w.init(RATE);
+  for (let g = 0; g < w.pageCount(); ++g) for (let i = 0; i < w.pageSize(g); ++i) { const p = w.pageParam(g, i); params.push({p, name: str(w.name(p)), page: str(w.pageName(g))}); }
+  for (const q of params) if (q.name in PATCH) w.set(q.p, PATCH[q.name]);
+  $("press").textContent = SWEEPS
+    ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for band A, center for band B, right for the tape, and a band's again for its LFO. That works here too."
+    : "The buttons over the pots choose what they set. On the module you press any pot instead; that works here too.";
+  $("tempoRow").hidden = !SWEEPS;
+  $("tempo").oninput = () => { bpm = +$("tempo").value; const k = $("source").value; if (k !== "file") source = groove(k); pos = 0; clockAt = 0; };
+  buildControls(); buildJacks(); buildLfos();
+  for (const n in PRESETS) $("preset").add(new Option(n));
+  $("preset").onchange = () => { apply(PRESETS[$("preset").value]); };
+  if (SWEEPS) $("source").value = "saws";
+  source = groove($("source").value);
+  $("source").onchange = () => { const k = $("source").value; $("file").hidden = k !== "file"; if (k !== "file") { source = groove(k); pos = clockAt = 0; } };
+  $("file").onchange = async () => {
+    const f = $("file").files[0]; if (!f) return;
+    try { const b = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await f.arrayBuffer()); source = normal(b.getChannelData(0)); pos = 0; $("error").textContent = ""; }
+    catch { $("error").textContent = "This browser can't read that file. Try a WAV or MP3."; }
+  };
+  $("play").onclick = play;
+  frame();
+}
+start().catch(e => { $("error").textContent = "The simulation could not start: " + e.message; });
+</script>
+</body>
+</html>
