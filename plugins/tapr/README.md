@@ -4,6 +4,7 @@ tapr is a tape saturator: **Drive** into a fast leveller and a clipper that hold
 top as the tape **Speed** comes down, and a three-band **Cut** EQ. The leveller and the EQ can each sit
 before or after the saturation. It is the tape stage of [sweepr](../sweepr/README.md) on its own, with
 the EQ and the two placements added. Install instructions are in the [top-level README](../../README.md).
+There is also a version for the disting NT Eurorack module: [nt/README.md](nt/README.md).
 
 ![tapr](../../docs/tapr/ui_tapr.png)
 
