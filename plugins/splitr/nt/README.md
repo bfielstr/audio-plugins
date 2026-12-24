@@ -1,10 +1,10 @@
 # splitr for the disting NT
 
 A high-pass and a low-pass filter in parallel, for Expert Sleepers' disting NT. The input goes into both; each has its
-own **Freq**, **Q**, **Volume** and **Slope**, and its own LFO to move the first three; CV can move them too. It opens
-with the low-pass at 100 Hz (Q 1.7) and the high-pass at 600 Hz (Q 1.3), both 24 dB/oct, which scoops out the low mids
-between them, and each frequency drifting an octave up and down (0.77 and 0.81 Hz). It needs firmware **1.15 or
-later**. It has been tested on a computer, not yet on a module.
+own **Freq**, **Q**, **Volume** and **Slope**, and CV can move the first three. Each also has an LFO, off to start
+with. It opens with the low-pass at 100 Hz (Q 1.7) and the high-pass at 600 Hz (Q 1.3), both 24 dB/oct, which scoops
+out the low mids between them. It needs firmware **1.15 or later**. It has been tested on a computer, not yet on a
+module.
 
 ## Install
 
@@ -42,7 +42,8 @@ The display has each filter as modulated now, their sum over them, and a dot on 
 
 ## The LFOs
 
-Each filter has one (**LFO** turns it off; the pages **HP LFO** and **LP LFO**):
+Each filter has one, off to start with, so that only CV moves the filters. **HP LFO** and **LP LFO** turn them on, on the pages
+of the same names; until then the LFO's pots and triggers do nothing:
 
 - **Freq depth** (-4 to +4 octaves, +1 by default), **Q depth** (-4 to +4 octaves, 0) and **Volume depth** (-24 to +24 dB, 0):
   how far it moves each, up and down from the setting. A negative depth goes the other way. A filter with its **Volume** at

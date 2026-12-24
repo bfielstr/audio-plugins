@@ -115,14 +115,14 @@ const NAME = "@NAME@", SWEEPS = NAME === "sweepr", SPLITS = NAME === "splitr", C
 // (Trigger: the cable in input 3)
 const PRESETS = SPLITS ? {
   "Default": {},
-  "Holding still": {"HP LFO":0, "LP LFO":0},
-  "Volumes trade places": {"HP Freq depth":0, "LP Freq depth":0, "HP Volume depth":180, "LP Volume depth":180, "HP Rate":639, "LFO Link":1, "LP Phase":180},
-  "Zap on every beat": {"Trigger mode":2, "HP Freq depth":300, "HP Rate":688, "LP Freq depth":300, "LP Q":600, "LP Rate":688, Trigger:"beat"},
-  "In time with the clock": {"HP Sync":1, "LP Sync":1, "HP Division":8, "LP Division":11},
-  "Steep, wide apart": {"HP LFO":0, "LP LFO":0, "HP Freq":1039, "HP Q":216, "LP Q":216, "HP Slope":5, "LP Freq":346, "LP Slope":5},
-  "Two peaks": {"HP LFO":0, "LP LFO":0, "HP Freq":736, "HP Q":700, "HP Slope":3, "LP Freq":476, "LP Q":700, "LP Slope":3, "Output":-60},
-  "Notch": {"HP LFO":0, "LP LFO":0, "HP Freq":650, "LP Freq":650, "HP Q":216, "LP Q":216, "HP Slope":1, "LP Slope":1},
-  "Notch filled in (HP Invert)": {"HP LFO":0, "LP LFO":0, "HP Freq":650, "LP Freq":650, "HP Q":216, "LP Q":216, "HP Slope":1, "LP Slope":1, "HP Invert":1},
+  "Both LFOs on": {"HP LFO":1, "LP LFO":1},
+  "Volumes trade places": {"HP LFO":1, "LP LFO":1, "HP Freq depth":0, "LP Freq depth":0, "HP Volume depth":180, "LP Volume depth":180, "HP Rate":639, "LFO Link":1, "LP Phase":180},
+  "Zap on every beat": {"HP LFO":1, "LP LFO":1, "Trigger mode":2, "HP Freq depth":300, "HP Rate":688, "LP Freq depth":300, "LP Q":600, "LP Rate":688, Trigger:"beat"},
+  "In time with the clock": {"HP LFO":1, "LP LFO":1, "HP Sync":1, "LP Sync":1, "HP Division":8, "LP Division":11},
+  "Steep, wide apart": {"HP Freq":1039, "HP Q":216, "LP Q":216, "HP Slope":5, "LP Freq":346, "LP Slope":5},
+  "Two peaks": {"HP Freq":736, "HP Q":700, "HP Slope":3, "LP Freq":476, "LP Q":700, "LP Slope":3, "Output":-60},
+  "Notch": {"HP Freq":650, "LP Freq":650, "HP Q":216, "LP Q":216, "HP Slope":1, "LP Slope":1},
+  "Notch filled in (HP Invert)": {"HP Freq":650, "LP Freq":650, "HP Q":216, "LP Q":216, "HP Slope":1, "LP Slope":1, "HP Invert":1},
   "Low pass only": {"HP Volume":-600, "LP Q":600, "LP Slope":3},
   "High pass only": {"LP Volume":-600, "HP Q":600, "HP Slope":3}
 } : SWEEPS ? {
@@ -426,7 +426,7 @@ async function start() {
   for (let g = 0; g < w.pageCount(); ++g) for (let i = 0; i < w.pageSize(g); ++i) { const p = w.pageParam(g, i); params.push({p, name: str(w.name(p)), page: str(w.pageName(g))}); }
   for (const q of params) if (q.name in PATCH) w.set(q.p, PATCH[q.name]);
   $("press").textContent = SPLITS
-    ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for the high-pass, center for the low-pass, right for the slopes and the output, and a filter's again for its LFO. That works here too. Outputs 1 and 2 are both filters together; here 3 and 4 are the high-pass alone, 5 and 6 the low-pass."
+    ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for the high-pass, center for the low-pass, right for the slopes and the output, and a filter's again for its LFO (off until you turn it on). That works here too. Outputs 1 and 2 are both filters together; here 3 and 4 are the high-pass alone, 5 and 6 the low-pass."
     : SWEEPS
     ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for band A, center for band B, right for the tape, and a band's again for its LFO. That works here too."
     : "The buttons over the pots choose what they set. On the module you press any pot instead; that works here too.";

@@ -251,12 +251,32 @@ static Path follow (Slot& s, int samples, const std::function<float (int, int)>&
     return p;
 }
 
+// a slot with both LFOs on (they start off)
+struct Moving : Slot
+{
+    Moving ()
+    {
+        set (H + kLfo, 1);
+        set (L + kLfo, 1);
+    }
+};
+
 static void lfos ()
 {
     auto near = [] (double a, double b, double by = 0.03) { return std::fabs (a - b) < by; };
     {
-        // out of the box: an octave each way, each at its own rate, the volumes still
+        // out of the box nothing moves, not even on a trigger; a CV still does
         Slot s;
+        s.engine ().reset ();
+        const Path p = follow (s, 96000, [] (int j, int t) { return j == 3 && t >= 48000 && t < 48480 ? 5.0f : 0.0f; });
+        for (int b = 0; b < 2; ++b)
+            CHECK (std::fabs (p.hi (p.oct[b])) < 1e-6 && std::fabs (p.lo (p.oct[b])) < 1e-6 && p.hi (p.db[b]) == 0.0 && p.lo (p.db[b]) == 0.0, "filter %d holds still", b);
+        const Path q = follow (s, 48000, [] (int j, int) { return j == 5 ? 1.0f : 0.0f; });
+        CHECK (near (q.oct[0].back (), 1.0) && std::fabs (q.oct[1].back ()) < 1e-6, "a volt into input 5: %g octaves", q.oct[0].back ());
+    }
+    {
+        // turned on: an octave each way, each at its own rate, the volumes still
+        Moving s;
         s.engine ().reset (); // (at its settings, not gliding there)
         const Path p = follow (s, 144000);
         CHECK (near (p.hi (p.oct[0]), 1.0) && near (p.lo (p.oct[0]), -1.0) && near (p.hi (p.oct[1]), 1.0) && near (p.lo (p.oct[1]), -1.0), "%g .. %g", p.lo (p.oct[0]), p.hi (p.oct[0]));
@@ -269,7 +289,7 @@ static void lfos ()
     }
     {
         // the volume, against each other when linked half a cycle apart; the Q; a filter that is off stays off
-        Slot s;
+        Moving s;
         for (auto [p, v] : Values {{H + kDepth, 0}, {L + kDepth, 0}, {H + kVolumeDepth, 120}, {L + kVolumeDepth, 120}, {kLink, 1}, {L + kPhase, 180}, {L + kRate, 0}})
             s.set (p, v);
         s.engine ().reset ();
@@ -283,7 +303,7 @@ static void lfos ()
         s.engine ().reset ();
         const Path off = follow (s, 96000);
         CHECK (off.hi (off.db[0]) == -60.0, "off: %g dB", off.hi (off.db[0]));
-        Slot q;
+        Moving q;
         q.set (H + kDepth, 0);
         q.set (H + kQDepth, 100);
         double lo = 1e9, hi = 0.0;
@@ -315,14 +335,14 @@ static void lfos ()
     }
     {
         // a trigger into input 3: a zap down to the setting; without one, still
-        Slot s;
+        Moving s;
         s.set (kTrigMode, sweepr::nt::kZap);
         s.set (H + kDepth, 200);
         const double cycle = 48000.0 / sweepr::nt::rateAt (524);
         const Path p = follow (s, 144000, [] (int j, int t) { return j == 3 && t >= 48000 && t < 48480 ? 5.0f : 0.0f; });
         const auto& o = p.oct[0];
         CHECK (std::fabs (o[1400]) < 1e-3 && o[1515] > 1.75 && near (o[(size_t)((48000 + cycle / 4) / 32)], 0.44, 0.05) && std::fabs (o[(size_t)((48000 + 1.05 * cycle) / 32)]) < 1e-3, "still %g, up %g, back %g", o[1400], o[1515], o[(size_t)((48000 + 1.05 * cycle) / 32)]);
-        Slot one;
+        Moving one;
         one.set (kTrigMode, sweepr::nt::kOneShot);
         const Path q = follow (one, 192000, [] (int j, int t) { return j == 3 && t >= 48000 && t < 48480 ? 5.0f : 0.0f; });
         CHECK (std::fabs (q.oct[1][1400]) < 1e-3 && near (q.hi (q.oct[1]), 1.0) && near (q.lo (q.oct[1]), -1.0) && std::fabs (q.oct[1].back ()) < 1e-3, "one sweep");
@@ -331,7 +351,7 @@ static void lfos ()
         // in time: 1/4 at 120 BPM from the tempo, from pulses at 1/16 and from MIDI
         for (int from : {0, 1, 2})
         {
-            Slot s;
+            Moving s;
             for (auto [p, v] : Values {{H + kSync, 1}, {kClock, from}, {kClockIn, 4}, {kPulse, 1}})
                 s.set (p, v);
             std::vector<double> peaks;
@@ -357,18 +377,18 @@ static void lfos ()
         const std::vector<std::pair<int, double>> expect = {{(int)kToLfo + 1, 2.6}, {(int)kToLfo + 4, 2.6}};
         for (auto [to, reach] : expect)
         {
-            Slot s;
+            Moving s;
             s.set ((int)kCv + kCvTo, to);
             const Path p = follow (s, 144000, [] (int j, int) { return j == 5 ? 2.0f : 0.0f; });
             const int b = to == kToLfo + 4;
             CHECK (near (p.hi (p.oct[b]), reach, 0.05) && near (p.hi (p.oct[1 - b]), 1.0), "to %d: %g", to, p.hi (p.oct[b]));
         }
-        Slot s;
+        Moving s;
         s.set ((int)kCv + kCvTo, kToLfo);
         const Path p = follow (s, 96000, [] (int j, int) { return j == 5 ? 1.0f : 0.0f; });
         const size_t top = (size_t)(std::max_element (p.oct[0].begin (), p.oct[0].begin () + 900) - p.oct[0].begin ());
         CHECK (near ((double)top * 32 / 48000.0, 0.25 / (2.0 * sweepr::nt::rateAt (524)), 0.01), "twice as fast: the top at %g s", (double)top * 32 / 48000.0);
-        Slot v;
+        Moving v;
         v.set ((int)kCv + kCvTo, kToLfo + 2);
         const Path d = follow (v, 144000, [] (int j, int) { return j == 5 ? 2.0f : 0.0f; });
         CHECK (near (d.hi (d.db[0]), 9.6, 0.1) && d.hi (d.db[1]) == 0.0, "a volume depth of %g dB", d.hi (d.db[0]));

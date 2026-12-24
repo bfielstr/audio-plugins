@@ -101,7 +101,7 @@ double log2QAt (int v) { return nt::log2d (nt::kQMin) + nt::kQOctaves * v / kSte
     P (b " Q", 0, kSteps, q, kNT_unitHasStrings, kNT_scalingNone, nullptr)            \
     P (b " Volume", -600, 120, 0, kNT_unitDb_minInf, kNT_scaling10, nullptr)          \
     P (b " Slope", 0, nt::kSlopes - 1, 3, kNT_unitEnum, kNT_scalingNone, kSlopeNames) \
-    P (b " LFO", 0, 1, 1, kNT_unitEnum, kNT_scalingNone, kOffOn)                      \
+    P (b " LFO", 0, 1, 0, kNT_unitEnum, kNT_scalingNone, kOffOn)                      \
     P (b " Sync", 0, 1, 0, kNT_unitEnum, kNT_scalingNone, kOffOn)                     \
     P (b " Division", 0, lfo::kNumDivs - 1, 8, kNT_unitEnum, kNT_scalingNone, lfo::kDivisions) \
     P (b " Rate", 0, 1000, rate, kNT_unitHasStrings, kNT_scalingNone, nullptr)        \
