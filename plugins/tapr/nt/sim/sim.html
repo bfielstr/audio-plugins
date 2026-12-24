@@ -111,9 +111,20 @@ input[type=range] { width:100%; accent-color:#1b1d1c; margin:6px 0; }
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const NAME = "@NAME@", SWEEPS = NAME === "sweepr", SPLITS = NAME === "splitr", CVS = SWEEPS || SPLITS;
+const NAME = "@NAME@", SWEEPS = NAME === "sweepr", SPLITS = NAME === "splitr", CRUNCHES = NAME === "crunchr", CLOCKS = SWEEPS || SPLITS, CVS = CLOCKS || CRUNCHES;
 // (Trigger: the cable in input 3)
-const PRESETS = SPLITS ? {
+const PRESETS = CRUNCHES ? {
+  "Default": {},
+  "Crunch from the lows": {"Low Level":180},
+  "Crunch from the mids": {"Mid Level":180},
+  "Crunch from the highs": {"High Level":240},
+  "All three up": {"Low Level":150, "Mid Level":150, "High Level":150},
+  "Square": {"Low Level":360, "Mid Level":360, "High Level":360, "Output":-60},
+  "Lows saturated, no clipper": {"Low Drive":300, "Low Level":-30, "Mid Drive":0, "High Drive":0},
+  "Hot tape on every band": {"Low Drive":240, "Mid Drive":240, "High Drive":240, "Low Level":-30, "Mid Level":-30, "High Level":-30},
+  "Crunch under the clean sound": {"Low Level":240, "Mid Level":240, "High Level":180, "Mix":35},
+  "Clean": {"Low Drive":0, "Mid Drive":0, "High Drive":0, "Low Level":-60, "Mid Level":-60, "High Level":-60}
+} : SPLITS ? {
   "Default": {},
   "Both LFOs on": {"HP LFO":1, "LP LFO":1},
   "Volumes trade places": {"HP LFO":1, "LP LFO":1, "HP Freq depth":0, "LP Freq depth":0, "HP Volume depth":180, "LP Volume depth":180, "HP Rate":639, "LFO Link":1, "LP Phase":180},
@@ -148,7 +159,7 @@ const PRESETS = SPLITS ? {
 // sweepr and splitr start with a clock patched (for when Sync is on): their Clock settings for the cables below; splitr
 // with each filter's own outputs in use as well
 // the pots' banks: a name, the pot that is pressed for it, and what its middle pot then sets
-const BANKS = SPLITS ? [["High pass", 0, "HP Q"], ["HP LFO", 0, "HP Freq depth"], ["Low pass", 1, "LP Q"], ["LP LFO", 1, "LP Freq depth"], ["Slopes, output", 2, "LP Slope"]] : SWEEPS ? [["Band A", 0, "A Q"], ["A LFO", 0, "A Freq depth"], ["Band B", 1, "B Q"], ["B LFO", 1, "B Freq depth"], ["Tape", 2, "Speed"]] : [["Tape", 0, "Speed"], ["EQ", 0, "Mid"]];
+const BANKS = CRUNCHES ? [["Levels", 0, "Mid Level"], ["Drives", 1, "Mid Drive"], ["Band Mixes", 1, "Mid Mix"], ["Splits, Mix", 2, "High split"]] : SPLITS ? [["High pass", 0, "HP Q"], ["HP LFO", 0, "HP Freq depth"], ["Low pass", 1, "LP Q"], ["LP LFO", 1, "LP Freq depth"], ["Slopes, output", 2, "LP Slope"]] : SWEEPS ? [["Band A", 0, "A Q"], ["A LFO", 0, "A Freq depth"], ["Band B", 1, "B Q"], ["B LFO", 1, "B Freq depth"], ["Tape", 2, "Speed"]] : [["Tape", 0, "Speed"], ["EQ", 0, "Mid"]];
 const CLOCKED = {"Clock":1, "Clock pulse":1, "Clock input":4};
 const PATCH = SWEEPS ? CLOCKED : SPLITS ? {...CLOCKED, "HP left output":15, "HP right output":16, "LP left output":17, "LP right output":18} : {};
 let bpm = 120, clockAt = 0, trigLeft = 0;
@@ -158,7 +169,7 @@ const CABLES = {none: ["No cable", ""], sound: ["Sound", "#ff9d3b"], noise: ["No
 const SHAPES = {Sine: p => Math.sin(2 * Math.PI * p), Triangle: p => 1 - 4 * Math.abs((p + 0.75) % 1 - 0.5), "Saw up": p => 2 * p - 1, "Saw down": p => 1 - 2 * p, Square: p => p < 0.5 ? 1 : -1, Random: null};
 const LFOS = CVS ? [["Sine", 0.2, "#ff7ab0"], ["Triangle", 1, "#c79bff"], ["Random", 4, "#ffe25a"], ["Square", 2, "#5ce0d2"]].map(([shape, hz, col], i) => ({shape, hz, volts: 2, col, name: "LFO " + (i + 1), phase: 0, held: 0.3, now: 0})) : [];
 LFOS.forEach((l, i) => { CABLES["lfo" + i] = [l.name, l.col]; });
-const cables = CVS ? ["sound", "sound", "trig", "clock"] : ["sound", "sound"];
+const cables = CLOCKS ? ["sound", "sound", "trig", "clock"] : ["sound", "sound"];
 while (cables.length < 12) cables.push("none");
 let heard = [1, 2];
 const levels = new Float32Array(20);
@@ -304,7 +315,7 @@ function buildJacks() {
     if (out) c.querySelector("button").onclick = () => { heard = heard.includes(n) ? heard.filter(h => h !== n) : [...heard, n].slice(-2).sort((a, b) => a - b); };
     else {
       const e = c.querySelector("select");
-      for (const k in CABLES) if (CVS || !["clock", "reset", "trig", "beat"].includes(k)) e.add(new Option(CABLES[k][0], k));
+      for (const k in CABLES) if (CLOCKS || !["clock", "reset", "trig", "beat"].includes(k)) e.add(new Option(CABLES[k][0], k));
       e.value = cables[n - 1]; e.onchange = () => { cables[n - 1] = e.value; };
     }
   }
@@ -416,7 +427,7 @@ function frame() {
 
 function apply(values) {
   for (const q of params) if (q.page !== "Routing" && !(q.name in PATCH)) w.set(q.p, values[q.name] ?? w.info(q.p, 4));
-  if (CVS) { cables[2] = values.Trigger ?? "trig"; $("jack3").querySelector("select").value = cables[2]; }
+  if (CLOCKS) { cables[2] = values.Trigger ?? "trig"; $("jack3").querySelector("select").value = cables[2]; }
   w.syncPots();
 }
 async function start() {
@@ -425,12 +436,14 @@ async function start() {
   w = made.instance.exports; w.init(RATE);
   for (let g = 0; g < w.pageCount(); ++g) for (let i = 0; i < w.pageSize(g); ++i) { const p = w.pageParam(g, i); params.push({p, name: str(w.name(p)), page: str(w.pageName(g))}); }
   for (const q of params) if (q.name in PATCH) w.set(q.p, PATCH[q.name]);
-  $("press").textContent = SPLITS
+  $("press").textContent = CRUNCHES
+    ? "The buttons over the pots choose what they set, a pot for each band. On the module you press a pot instead: left for the Levels, center for the Drives (again: the bands' Mixes), right for the splits and Mix. That works here too. On the display the line across is the clipper's ceiling: what rises over it crunches. The box on the right is the three bands together."
+    : SPLITS
     ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for the high-pass, center for the low-pass, right for the slopes and the output, and a filter's again for its LFO (off until you turn it on). That works here too. Outputs 1 and 2 are both filters together; here 3 and 4 are the high-pass alone, 5 and 6 the low-pass."
     : SWEEPS
     ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for band A, center for band B, right for the tape, and a band's again for its LFO. That works here too."
     : "The buttons over the pots choose what they set. On the module you press any pot instead; that works here too.";
-  $("tempoRow").hidden = $("trigger").hidden = !CVS; $("leveller").hidden = SPLITS;
+  $("tempoRow").hidden = $("trigger").hidden = !CLOCKS; $("leveller").hidden = SPLITS; if (CRUNCHES) $("leveller").firstChild.data = "Clipper ";
   $("trigger").onclick = () => { trigLeft = 480; };
   $("tempo").oninput = () => { bpm = +$("tempo").value; const k = $("source").value; if (k !== "file") source = groove(k); pos = 0; clockAt = 0; };
   buildControls(); buildJacks(); buildLfos();
