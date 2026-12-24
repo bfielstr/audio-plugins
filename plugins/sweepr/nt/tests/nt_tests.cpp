@@ -142,8 +142,9 @@ static void gainDepth ()
     CHECK (std::fabs (a.dbHi - 12.0) < 0.1 && std::fabs (a.dbLo + 8.0) < 0.1, "A's gain %g .. %g dB", a.dbLo, a.dbHi);
     CHECK (std::fabs (a.hzHi / a.hzLo - 1.0) < 1e-6, "A's frequency holds still");
     CHECK (std::fabs (b.dbHi - b.dbLo) < 1e-6 && std::fabs (b.hzHi / b.hzLo - 16.0) < 0.2, "B is left alone: %g .. %g Hz", b.hzLo, b.hzHi);
-    // the gain is heard: a tone at the band's centre swells by what the band does
+    // the gain is heard: a tone at the band's center swells by what the band does
     s.set (kTapeOn, 0);
+    s.set (kSoftClip, 0);
     s.set (kOutput, 0);
     s.set (B + kGain, 0);
     std::vector<float> tone (96000), yl, yr;
@@ -373,6 +374,128 @@ static void clocks ()
     CHECK (std::fabs (beats (t) - 1.5) < 1e-6, "%g beats", beats (t));
 }
 
+static void triggers ()
+{
+    // A's sweep in octaves from its setting, block by block, with triggers (10 ms, 5 V) into input 3
+    auto sweep = [] (Slot& s, int samples, std::vector<int> at) {
+        std::vector<float> bus (64 * 32);
+        std::vector<double> octaves;
+        for (int t = 0; t < samples; t += 32)
+        {
+            std::fill (bus.begin (), bus.end (), 0.0f);
+            for (int i = 0; i < 32; ++i)
+                for (int from : at)
+                    if (t + i >= from && t + i < from + 480)
+                        bus[(size_t)(2 * 32 + i)] = 5.0f;
+            s.f->step (s.a, bus.data (), 8);
+            octaves.push_back (std::log2 (s.engine ().hzNow[0]) - s.engine ().c[0].log2Hz);
+        }
+        return octaves;
+    };
+    auto when = [] (int samples) { return (size_t)(samples / 32); };
+    const double hz = rateAt (524);
+    auto sine = [&] (int since) { return 2.0 * std::sin (2.0 * 3.14159265358979 * hz * since / 48000.0); };
+
+    // Restart: the sweep goes on, from its start at each trigger
+    {
+        Slot s;
+        const auto o = sweep (s, 144000, {20000, 90000});
+        double worst = 0.0;
+        for (int t = 1024; t < 144000; t += 32)
+            if (std::abs (t - 20500) > 600 && std::abs (t - 90500) > 600)
+                worst = std::max (worst, std::fabs (o[when (t)] - sine (t + 16 - (t > 90000 ? 90000 : t > 20000 ? 20000 : 0))));
+        CHECK (worst < 0.05, "restarted within %g octaves", worst);
+    }
+    // a synced one as well: 1/4 at 120 BPM is half a second
+    {
+        Slot s;
+        s.set (A + kSync, 1);
+        const auto o = sweep (s, 96000, {30000});
+        CHECK (std::fabs (o[when (30000 + 6000)] - 2.0) < 0.05 && std::fabs (o[when (30000 + 18000)] + 2.0) < 0.05, "synced: %g, %g", o[when (36000)], o[when (48000)]);
+        // and the Reset input still puts it back on the clock's own beat
+        s.engine ().clock.reset (48000.0);
+        s.engine ().restartFree ();
+        const auto again = sweep (s, 48000, {});
+        CHECK (std::fabs (again[when (6000)] - 2.0) < 0.05, "after a reset: %g", again[when (6000)]);
+    }
+    // One shot: still until the trigger, one cycle, still again; a trigger on the way starts it over
+    for (int sync : {0, 1})
+    {
+        Slot s;
+        s.set (kTrigMode, nt::kOneShot);
+        s.set (A + kSync, sync);
+        const double cycle = sync ? 24000.0 : 48000.0 / hz;
+        const auto o = sweep (s, 240000, {48000, 48000 + (int)(cycle / 2), 160000});
+        const int second = 48000 + (int)(cycle / 2);
+        CHECK (std::fabs (o[when (40000)]) < 1e-3, "sync %d: still at first: %g", sync, o[when (40000)]);
+        CHECK (std::fabs (o[when (48000 + (int)(cycle / 4))] - 2.0) < 0.05 && std::fabs (o[when (second + (int)(cycle / 4))] - 2.0) < 0.05 && std::fabs (o[when (second + (int)(0.75 * cycle))] + 2.0) < 0.05, "sync %d: the cycle", sync);
+        CHECK (std::fabs (o[when (second + (int)(1.05 * cycle))]) < 0.01 && std::fabs (o[when (158000)]) < 1e-3, "sync %d: still after: %g", sync, o[when (158000)]);
+        CHECK (std::fabs (o[when (160000 + (int)(cycle / 4))] - 2.0) < 0.05, "sync %d: and again", sync);
+    }
+    // the shape's last value is held; Random takes a new one at each trigger
+    {
+        Slot saw, random;
+        saw.set (kTrigMode, nt::kOneShot);
+        saw.set (A + kShape, 3);
+        const auto o = sweep (saw, 144000, {9600});
+        CHECK (o[when (9600 + 480)] > 1.8 && std::fabs (o.back () + 2.0) < 0.01, "Saw Down: %g to %g", o[when (9600 + 480)], o.back ());
+        random.set (kTrigMode, nt::kOneShot);
+        random.set (A + kShape, 5);
+        const auto x = sweep (random, 48000, {9600, 19200, 28800});
+        CHECK (x[when (19000)] != x[when (28000)] && x[when (28000)] != x[when (40000)] && std::fabs (x[when (31000)] - x[when (47000)]) < 1e-3, "Random: %g, %g, %g", x[when (19000)], x[when (28000)], x[when (40000)]);
+    }
+    // Zap: up at once and down to the setting, fast at first, whatever the Shape; a negative depth from below
+    for (int depth : {200, -200})
+    {
+        Slot s;
+        s.set (kTrigMode, nt::kZap);
+        s.set (A + kShape, 4);
+        s.set (A + kDepth, depth);
+        const auto o = sweep (s, 144000, {9600});
+        const double way = depth / 200.0, cycle = 48000.0 / hz;
+        CHECK (std::fabs (o[when (9000)]) < 1e-3 && way * o[when (9600 + 480)] > 1.75, "depth %d: starts at %g", depth, o[when (9600 + 480)]);
+        const double quarter = way * o[when (9600 + (int)(cycle / 4))];
+        CHECK (quarter > 0.35 && quarter < 0.5, "a quarter through: %g", quarter);
+        CHECK (std::fabs (o[when (9600 + (int)(1.05 * cycle))]) < 0.001, "ends at %g", o[when (9600 + (int)(1.05 * cycle))]);
+        bool falls = true;
+        for (size_t i = when (9600 + 960); i < o.size (); ++i)
+            falls = falls && way * o[i] <= way * o[i - 1] + 1e-6;
+        CHECK (falls, "one way only");
+    }
+    // the gain zaps too, and B linked to A goes with it
+    {
+        Slot s;
+        for (auto [p, v] : Values {{kTrigMode, nt::kZap}, {A + kGain, 0}, {A + kGainDepth, 150}, {kLink, 1}, {B + kLfo, 1}, {B + kRate, 0}})
+            s.set (p, v);
+        sweep (s, 9600 + 480, {9600});
+        CHECK (s.engine ().dbNow[0] > 13.0 && std::log2 (s.engine ().hzNow[1]) - s.engine ().c[1].log2Hz > 1.7, "gain %g dB, B at %g Hz", s.engine ().dbNow[0], s.engine ().hzNow[1]);
+    }
+    // nothing at the input, or no input: nothing happens
+    Slot off;
+    off.set (kTrigMode, nt::kZap);
+    off.set (kTrigIn, 0);
+    CHECK (std::fabs (sweep (off, 19200, {4800})[when (5400)]) < 1e-3, "no trigger input");
+    // fast triggers into loud sound: Soft Clip, on by default, keeps it within 5 V
+    Slot z;
+    for (auto [p, v] : Values {{kTrigMode, nt::kZap}, {A + kDepth, 400}, {A + kRate, 850}, {A + kGainDepth, 180}, {kOutput, 120}})
+        z.set (p, v);
+    std::vector<float> bus (64 * 32);
+    bool ok = true;
+    for (int t = 0; t < 96000; t += 32)
+    {
+        std::fill (bus.begin (), bus.end (), 0.0f);
+        for (int i = 0; i < 32; ++i)
+        {
+            bus[(size_t)i] = bus[(size_t)(32 + i)] = 5.0f * (float)(2.0 * std::fmod ((t + i) * 43.65 / 48000.0, 1.0) - 1.0);
+            bus[(size_t)(64 + i)] = (t + i) % 1600 < 200 ? 5.0f : 0.0f;
+        }
+        z.f->step (z.a, bus.data (), 8);
+        for (size_t i = 12 * 32; i < 14 * 32; ++i)
+            ok = ok && std::fabs (bus[i]) <= 5.0001f;
+    }
+    CHECK (ok, "zaps at 30 a second stay within 5 V");
+}
+
 static void robust ()
 {
     Slot s;
@@ -428,7 +551,7 @@ static void ui (const char* picture)
     CHECK (text (A + kQ, 332) == "1.00" && text (B + kQ, 445) == "1.60" && text (A + kQ, 1000) == "16.25", "%s", b);
     CHECK (text (A + kRate, 555) == "1.00 Hz" && text (A + kRate, 0) == "0.010 Hz" && text (B + kRate, 1000) == "40.00 Hz", "%s", b);
     CHECK (text (A + kRate, s.a->v[A + kRate]) == "0.77 Hz" && text (B + kRate, s.a->v[B + kRate]) == "0.81 Hz" && text (A + kQ, s.a->v[A + kQ]) == "2.00" && text (A + kFreq, s.a->v[A + kFreq]) == "128 Hz" && text (B + kFreq, s.a->v[B + kFreq]) == "320 Hz" && text (B + kQ, s.a->v[B + kQ]) == "2.25" && s.a->v[A + kGain] == 180 && s.a->v[B + kGain] == -180 && s.a->v[A + kDepth] == 200
-               && s.a->v[B + kDepth] == 200 && !s.a->v[A + kSync] && !s.a->v[B + kSync],
+               && s.a->v[B + kDepth] == 200 && !s.a->v[A + kSync] && !s.a->v[B + kSync] && s.a->v[kSoftClip] == 1 && s.a->v[kTrigIn] == 3 && s.a->v[kTrigMode] == nt::kRestart,
            "the defaults");
     CHECK (text (A + kDepth, -150) == "-1.50 oct" && text (kDrive, 5) == "-", "%s", b);
     // the pots' banks
@@ -472,6 +595,6 @@ static void ui (const char* picture)
 
 int main (int argc, char** argv)
 {
-    return runTests ({{"maths", maths}, {"same as the desktop", sameAsDesktop}, {"gain depth", gainDepth}, {"CV inputs", cvInputs}, {"clocks", clocks}, {"robust", robust}, {"ui", [&] { ui (argc > 1 ? argv[1] : nullptr); }}},
+    return runTests ({{"maths", maths}, {"same as the desktop", sameAsDesktop}, {"gain depth", gainDepth}, {"CV inputs", cvInputs}, {"clocks", clocks}, {"trigger", triggers}, {"robust", robust}, {"ui", [&] { ui (argc > 1 ? argv[1] : nullptr); }}},
                      sizeof (nt::SweeprEngine), sizeof (SweeprNt));
 }

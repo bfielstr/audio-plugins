@@ -10,6 +10,8 @@ namespace {
 namespace nt = sweepr::nt;
 namespace bell = sweepr::bell;
 constexpr int kBands = nt::kBands;
+using nt::kDivisions, nt::kShapes, nt::kClocks, nt::kPulses, nt::kPulsesPerBeat, nt::kTriggerModes;
+using nt::kFromTempo, nt::kFromInput, nt::kFromMidi, nt::rateAt;
 
 // The firmware refuses a plug-in built for a newer API than its own: 13 is firmware 1.15 (as tapr's).
 constexpr uintptr_t kApiVersion = kNT_apiVersion13;
@@ -56,7 +58,9 @@ enum
     kClockIn,
     kResetIn,
     kCv, // kCvSlots of kCvFields
-    kNumParams = kCv + 24
+    kTrigIn = kCv + 24,
+    kTrigMode,
+    kNumParams
 };
 enum
 {
@@ -66,21 +70,9 @@ enum
     kCvFields,
     kCvSlots = 8
 };
-static_assert (kNumParams == kCv + kCvSlots * kCvFields, "all the slots");
+static_assert (kTrigIn == kCv + kCvSlots * kCvFields, "all the slots");
 
 const char* const kOffOn[] = {"Off", "On", nullptr};
-const char* const kDivisions[] = {"1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2T", "1/2", "1/2D", "1 Bar", "2 Bars", "4 Bars", nullptr};
-const char* const kShapes[] = {"Sine", "Triangle", "Saw Up", "Saw Down", "Square", "Random", "Smooth Random", nullptr};
-const char* const kClocks[] = {"Tempo", "Clock input", "MIDI", nullptr};
-enum
-{
-    kFromTempo,
-    kFromInput,
-    kFromMidi
-};
-const char* const kPulses[] = {"24 PPQN", "1/16", "1/8", "1/4", "1 Bar", nullptr};
-constexpr double kPulsesPerBeat[] = {24.0, 4.0, 2.0, 1.0, 0.25};
-
 // Where a CV goes, and what a volt of it adds at a Depth of 100 % (saved in presets: only ever append).
 enum
 {
@@ -94,10 +86,9 @@ constexpr float kPerVolt[kNumTo] = {0.0f, 1.0f, 1.0f, 3.6f, 1.0f, 0.8f, 3.6f, 1.
 
 // the log controls: 0 .. 1000 over the desktop's ranges
 constexpr int kSteps = 1000;
-constexpr double kFreqOctaves = 9.07142857142857, kQOctaves = 6.02236781302845, kRateOctaves = 11.9657842846621;
+constexpr double kFreqOctaves = 9.07142857142857, kQOctaves = 6.02236781302845;
 double log2HzAt (int v) { return nt::log2d (bell::kFreqMin) + kFreqOctaves * v / kSteps; }
 double qAt (int v) { return bell::kQMin * nt::exp2d (kQOctaves * v / kSteps); }
-double rateAt (int v) { return 0.01 * nt::exp2d (kRateOctaves * v / kSteps); }
 
 #define P(n, lo, hi, d, u, s, e) {.name = n, .min = lo, .max = hi, .def = d, .unit = u, .scaling = s, .enumStrings = e},
 #define BAND(b, freq, q, gain, rate)                                                                 \
@@ -132,7 +123,7 @@ const _NT_parameter kParameters[] = {
     P ("Compression", 0, 1000, 350, kNT_unitPercent, kNT_scaling10, nullptr)
     P ("Mix", 0, 1000, 1000, kNT_unitPercent, kNT_scaling10, nullptr)
     P ("Output", -240, 120, -44, kNT_unitDb, kNT_scaling10, nullptr)
-    P ("Soft Clip", 0, 1, 0, kNT_unitEnum, kNT_scalingNone, kOffOn)
+    P ("Soft Clip", 0, 1, 1, kNT_unitEnum, kNT_scalingNone, kOffOn)
     P ("Hard Clip", 0, 1, 0, kNT_unitEnum, kNT_scalingNone, kOffOn)
     P ("0 dB level", 10, 100, 50, kNT_unitVolts, kNT_scaling10, nullptr)
     P ("Clock", 0, 2, 0, kNT_unitEnum, kNT_scalingNone, kClocks)
@@ -148,6 +139,8 @@ const _NT_parameter kParameters[] = {
     CV_SLOT ("CV 6", 10, 8)
     CV_SLOT ("CV 7", 11, 9)
     CV_SLOT ("CV 8", 12, 10)
+    NT_PARAMETER_CV_INPUT ("Trigger input", 0, 3)
+    P ("Trigger mode", 0, 2, 0, kNT_unitEnum, kNT_scalingNone, kTriggerModes)
 };
 static_assert (ARRAY_SIZE (kParameters) == kNumParams, "one definition for each index");
 
@@ -157,11 +150,12 @@ const uint8_t kPageB[] = {(int)kBandB + kFreq, (int)kBandB + kQ, (int)kBandB + k
 const uint8_t kPageTape[] = {kDrive, kSpeed, kComp, kTapeOn};
 const uint8_t kPageOutput[] = {kMix, kOutput, kSoftClip, kHardClip, kLevel};
 const uint8_t kPageClock[] = {kClock, kTempo, kPulse, kClockIn, kResetIn};
+const uint8_t kPageTrigger[] = {kTrigIn, kTrigMode};
 #define CV_ROW(i) kCv + 3 * i, kCv + 3 * i + 1, kCv + 3 * i + 2
 const uint8_t kPageCv[] = {CV_ROW (0), CV_ROW (1), CV_ROW (2), CV_ROW (3), CV_ROW (4), CV_ROW (5), CV_ROW (6), CV_ROW (7)};
 const uint8_t kPageRouting[] = {kInL, kInR, kOutL, kOutLMode, kOutR, kOutRMode};
 #define PAGE(n, g, p) {.name = n, .numParams = ARRAY_SIZE (p), .group = g, .unused = {}, .params = p},
-const _NT_parameterPage kPages[] = {PAGE ("Band A", 0, kPageA) PAGE ("Band B", 0, kPageB) PAGE ("Tape", 0, kPageTape) PAGE ("Output", 0, kPageOutput) PAGE ("Clock", 0, kPageClock) PAGE ("CV", 0, kPageCv)
+const _NT_parameterPage kPages[] = {PAGE ("Band A", 0, kPageA) PAGE ("Band B", 0, kPageB) PAGE ("Tape", 0, kPageTape) PAGE ("Output", 0, kPageOutput) PAGE ("Trigger", 0, kPageTrigger) PAGE ("Clock", 0, kPageClock) PAGE ("CV", 0, kPageCv)
                                         PAGE ("Routing", 0, kPageRouting)};
 const _NT_parameterPages kParameterPages = {.numPages = ARRAY_SIZE (kPages), .pages = kPages};
 
@@ -170,7 +164,7 @@ struct SweeprNt : _NT_algorithm
     explicit SweeprNt (nt::SweeprEngine* e) : engine (e) {}
     nt::SweeprEngine* engine; // in the fast (DTC) memory
     float level = 5.0f, invLevel = 0.2f; // volts at 0 dBFS
-    bool clockHigh = false, resetHigh = false;
+    nt::LfoInputs lfoInputs;
     uint8_t bank = 0;
 };
 using Plugin = SweeprNt; // (for the tests and the simulation)
@@ -266,20 +260,9 @@ void parameterChanged (_NT_algorithm* base, int p)
             e.clock.setPulsesPerBeat (self->v[kClock] == kFromMidi ? 24.0 : kPulsesPerBeat[self->v[kPulse]]);
             break;
         case kTempo: e.clock.bpm = v * 0.1; break;
+        case kTrigMode: e.triggerMode = v; break;
         default: break;
     }
-}
-
-// a rising edge through 1 V (and armed again below 0.5 V)
-inline bool edge (float x, bool& high)
-{
-    if (high)
-    {
-        high = x > 0.5f;
-        return false;
-    }
-    high = x > 1.0f;
-    return high;
 }
 
 // the CV inputs over m samples from a: their mean, times the depth, to where each goes
@@ -323,7 +306,7 @@ void step (_NT_algorithm* base, float* busFrames, int numFramesBy4)
     const int n = numFramesBy4 * 4;
     auto bus = [&] (int p) -> float* { return self->v[p] > 0 ? busFrames + (self->v[p] - 1) * n : nullptr; };
     const float *inL = bus (kInL), *inR = bus (kInR);
-    const float *clock = self->v[kClock] == kFromInput ? bus (kClockIn) : nullptr, *reset = bus (kResetIn);
+    const float *clock = self->v[kClock] == kFromInput ? bus (kClockIn) : nullptr, *reset = bus (kResetIn), *trig = bus (kTrigIn);
     const float* cvs[kCvSlots];
     for (int s = 0; s < kCvSlots; ++s)
         cvs[s] = self->v[kCv + kCvFields * s + kCvTo] ? bus (kCv + kCvFields * s + kCvIn) : nullptr;
@@ -333,17 +316,7 @@ void step (_NT_algorithm* base, float* busFrames, int numFramesBy4)
     for (int a = 0; a < n; a += nt::SweeprEngine::kChunk)
     {
         const int m = std::min (nt::SweeprEngine::kChunk, n - a);
-        if (clock || reset)
-            for (int i = 0; i < m; ++i)
-            {
-                if (reset && edge (reset[a + i], self->resetHigh))
-                {
-                    engine.clock.reset (engine.sampleRate ());
-                    engine.restartFree ();
-                }
-                if (clock && edge (clock[a + i], self->clockHigh))
-                    engine.clock.pulse (-i);
-            }
+        self->lfoInputs.read (engine, clock, reset, trig, a, m);
         readCvs (*self, cvs, a, m); // (before the outputs, which may share a bus, are written)
         float x[2][nt::SweeprEngine::kChunk];
         for (int i = 0; i < m; ++i)
@@ -371,15 +344,8 @@ void step (_NT_algorithm* base, float* busFrames, int numFramesBy4)
 void midiRealtime (_NT_algorithm* base, uint8_t byte)
 {
     auto* self = (SweeprNt*)base;
-    if (self->v[kClock] != kFromMidi)
-        return;
-    if (byte == 0xF8)
-        self->engine->clock.pulse (0.0);
-    else if (byte == 0xFA) // Start
-    {
-        self->engine->clock.startOnNextPulse ();
-        self->engine->restartFree ();
-    }
+    if (self->v[kClock] == kFromMidi)
+        self->engine->midi (byte);
 }
 
 _NT_DRAM_SECTION
