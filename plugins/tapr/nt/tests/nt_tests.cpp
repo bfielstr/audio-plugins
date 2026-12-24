@@ -230,7 +230,7 @@ static void ui (const char* picture)
 
     // the display stays on the screen whatever the settings
     std::vector<float> yl, yr;
-    const auto l = music (0.02, 4.0, 48000.0, 1);
+    const auto l = music (0.05, 4.0, 48000.0, 1);
     for (int i = 0; i < 200; ++i)
     {
         for (int p = kDrive; p < kNumParams; ++p)

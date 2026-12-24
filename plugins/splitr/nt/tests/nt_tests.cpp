@@ -499,7 +499,7 @@ static void ui (const char* picture)
     CHECK (gLastParam == H + kSlope && gLastValue == 3, "a pot turned: %d to %d", gLastParam, gLastValue);
 
     std::vector<float> yl, yr;
-    const auto l = music (0.02, 4.0, 48000.0, 1);
+    const auto l = music (0.05, 4.0, 48000.0, 1);
     for (int i = 0; i < 300; ++i)
     {
         for (int p = kHP; p < kCv; ++p)
