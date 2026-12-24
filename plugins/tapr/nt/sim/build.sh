@@ -1,11 +1,11 @@
 #!/bin/sh
-# build.sh [tapr|sweepr]: makes plugins/<name>/nt/build/<name>-sim.html, the plug-in's own code as WebAssembly in one
+# build.sh [tapr|sweepr|splitr]: makes plugins/<name>/nt/build/<name>-sim.html, the plug-in's own code as WebAssembly in one
 # page that opens in any browser.
 # Needs clang with the wasm32 target and wasm-ld (Rust's toolchain and LLVM both have it).
 set -e
 NAME=${1:-tapr}
 cd "$(dirname "$0")/../../.." # plugins/
-case $NAME in tapr) SOURCE=TaprNt.cpp ;; sweepr) SOURCE=SweeprNt.cpp ;; *) echo "tapr or sweepr" >&2; exit 1 ;; esac
+case $NAME in tapr) SOURCE=TaprNt.cpp ;; sweepr) SOURCE=SweeprNt.cpp ;; splitr) SOURCE=SplitrNt.cpp ;; *) echo "tapr, sweepr or splitr" >&2; exit 1 ;; esac
 OUT=$NAME/nt/build
 mkdir -p "$OUT"
 LD=${WASM_LD:-$(command -v wasm-ld || find "$HOME/.rustup/toolchains" -name wasm-ld | head -1)}

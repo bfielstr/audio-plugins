@@ -7,7 +7,7 @@ FLAGS := -std=c++20 -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -mthumb -fno
 	-fno-math-errno -fno-threadsafe-statics -fno-tree-loop-distribute-patterns -O2 -fPIC -Wall \
 	-I$(ROOT)/third_party/distingnt/include -I$(ROOT)/plugins
 
-build/sweepr.o: SweeprNt.cpp SweeprEngine.h ../src/core/BellShape.h ../src/core/TapeShape.h $(wildcard $(ROOT)/plugins/tapr/nt/*.h)
+build/sweepr.o: SweeprNt.cpp SweeprEngine.h Lfo.h ../src/core/BellShape.h ../src/core/TapeShape.h $(wildcard $(ROOT)/plugins/tapr/nt/*.h)
 	mkdir -p build
 	$(CXX) $(FLAGS) -c -o $@ $<
 

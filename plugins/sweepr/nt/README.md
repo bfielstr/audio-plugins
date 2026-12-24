@@ -58,6 +58,24 @@ Output glide over 20 ms, so an LFO faster than about 8 Hz moves them less.
 
 If another algorithm in the preset uses one of these inputs, set that slot to **Off** or to another input.
 
+## Triggers and zaps
+
+A trigger into input 3 (**Trigger input**, over 1 V) starts both bands' movement at that moment. **Trigger mode**, on
+the same page, says what it does:
+
+- **Restart** (the default): the LFOs run all the time, and each trigger puts them back at their start.
+- **One shot**: the bands hold still until a trigger, then make one cycle of their **Shape** and hold its last value.
+  **Random** and **Smooth Random** go somewhere new at each trigger.
+- **Zap**: the bands hold still at their settings. A trigger throws them up by **Freq depth** and **Gain depth** at once, and
+  they fall back, fast at first and then settling. **Shape** and **Phase** are not used. A negative depth zaps from
+  below.
+
+**Rate** (or **Division**, with **Sync** on) sets how long the cycle or the zap lasts: 0.77 Hz is 1.3 seconds, 4 Hz a quarter
+of one. A trigger on the way starts it over. A band with its **LFO** off stays out of it. For a first zap: **Zap**, both
+**Rate**s at 3 Hz, both **Freq depth**s at 4 octaves and **A Q** at 4.
+
+If input 3 carries something else in your preset, set **Trigger input** to none or to another input.
+
 ## The clock
 
 The **Clock** page sets what the synced LFOs follow:
@@ -68,7 +86,10 @@ The **Clock** page sets what the synced LFOs follow:
 - **MIDI**: MIDI clock. Start puts the LFOs at the beginning.
 
 With pulses, the LFOs stop when the clock stops. **Reset input** restarts every LFO on a trigger (over 1 V), the
-free ones too.
+free ones too, whatever the **Trigger mode**.
+
+**Soft Clip** is on in a new sweepr, unlike on the desktop: it rounds peaks off from half of **0 dB level** up, and lets
+nothing past that level.
 
 Routing, **0 dB level**, mono and **Drive** to **Hard Clip** are as in [tapr](../../tapr/nt/README.md#patch-it)
 (**Drive** goes to 100 % here, as on the desktop).
@@ -77,4 +98,4 @@ Routing, **0 dB level**, mono and **Drive** to **Hard Clip** are as in [tapr](..
 
 `make -C plugins/sweepr/nt` makes `build/sweepr.o` (the toolchain: [tapr's README](../../tapr/nt/README.md#build)),
 and `sh plugins/tapr/nt/sim/build.sh sweepr` makes `build/sweepr-sim.html`, the simulation. `sweepr_nt_tests` compares the plug-in with the
-desktop engine and checks the gain depth, the CV inputs and the clocks.
+desktop engine and checks the gain depth, the CV inputs, the clocks and the triggers.

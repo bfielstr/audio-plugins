@@ -87,6 +87,7 @@ input[type=range] { width:100%; accent-color:#1b1d1c; margin:6px 0; }
   </section>
   <section class="side" aria-label="Sound">
     <button class="go" id="play">Play</button>
+    <button class="go" id="trigger" hidden>Send a trigger</button>
     <label>Sound
       <select id="source"><option value="groove">Drums and bass</option><option value="bass">Saw bass</option><option value="saws">Detuned saws, F1</option><option value="sine">Sine, 110 Hz</option><option value="file">My own audio file</option></select>
     </label>
@@ -100,19 +101,36 @@ input[type=range] { width:100%; accent-color:#1b1d1c; margin:6px 0; }
     </label>
   </section>
 </div>
-<section id="lfoBox" class="lfoBox" hidden><h2>LFOs to patch <small>Click any input jack, 5 to 12 for the modulators, and choose one</small></h2><div id="lfos"></div></section>
+<section id="lfoBox" class="lfoBox" hidden><h2>More LFOs to patch <small>Choose where each one goes, or click an input jack above</small></h2><div id="lfos"></div></section>
 <section class="scope">
   <h2 id="scopeTitle"></h2>
   <canvas id="scope" role="img" aria-label="Oscilloscope of the input and output"></canvas>
-  <div class="key"><span><b style="background:#9aa09b"></b>Input <span id="pin"></span></span><span><b style="background:#b4500f"></b>Output <span id="pout"></span></span><span>Leveller <span id="gr"></span></span></div>
+  <div class="key"><span><b style="background:#9aa09b"></b>Input <span id="pin"></span></span><span><b style="background:#b4500f"></b>Output <span id="pout"></span></span><span id="leveller">Leveller <span id="gr"></span></span></div>
 </section>
 </main>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const NAME = "@NAME@", SWEEPS = NAME === "sweepr";
-const PRESETS = SWEEPS ? {
+const NAME = "@NAME@", SWEEPS = NAME === "sweepr", SPLITS = NAME === "splitr", CVS = SWEEPS || SPLITS;
+// (Trigger: the cable in input 3)
+const PRESETS = SPLITS ? {
   "Default": {},
+  "Both LFOs on": {"HP LFO":1, "LP LFO":1},
+  "Volumes trade places": {"HP LFO":1, "LP LFO":1, "HP Freq depth":0, "LP Freq depth":0, "HP Volume depth":180, "LP Volume depth":180, "HP Rate":639, "LFO Link":1, "LP Phase":180},
+  "Zap on every beat": {"HP LFO":1, "LP LFO":1, "Trigger mode":2, "HP Freq depth":300, "HP Rate":688, "LP Freq depth":300, "LP Q":600, "LP Rate":688, Trigger:"beat"},
+  "In time with the clock": {"HP LFO":1, "LP LFO":1, "HP Sync":1, "LP Sync":1, "HP Division":8, "LP Division":11},
+  "Steep, wide apart": {"HP Freq":1039, "HP Q":216, "LP Q":216, "HP Slope":5, "LP Freq":346, "LP Slope":5},
+  "Two peaks": {"HP Freq":736, "HP Q":700, "HP Slope":3, "LP Freq":476, "LP Q":700, "LP Slope":3, "Output":-60},
+  "Notch": {"HP Freq":650, "LP Freq":650, "HP Q":216, "LP Q":216, "HP Slope":1, "LP Slope":1},
+  "Notch filled in (HP Invert)": {"HP Freq":650, "LP Freq":650, "HP Q":216, "LP Q":216, "HP Slope":1, "LP Slope":1, "HP Invert":1},
+  "Low pass only": {"HP Volume":-600, "LP Q":600, "LP Slope":3},
+  "High pass only": {"LP Volume":-600, "HP Q":600, "HP Slope":3}
+} : SWEEPS ? {
+  "Default": {},
+  "Zap on every beat": {"Trigger mode":2, "A Freq depth":400, "A Q":600, "A Rate":688, "B Freq depth":400, "B Rate":688, Trigger:"beat"},
+  "Zap, gain too": {"Trigger mode":2, "A Gain":0, "A Gain depth":180, "A Freq depth":400, "A Q":600, "A Rate":722, "B Gain":0, "B Gain depth":-180, "B Rate":722, Trigger:"beat"},
+  "Zap upwards": {"Trigger mode":2, "A Freq":378, "A Freq depth":-300, "A Rate":688, "B Freq depth":-200, "B Rate":688, Trigger:"beat"},
+  "One sweep a beat": {"Trigger mode":1, "A Rate":688, "B Rate":688, Trigger:"beat"},
   "Gain swells with the sweep": {"A Gain":40, "A Gain depth":120, "B Gain":-60, "B Gain depth":-90},
   "Gain only": {"A Freq depth":0, "A Gain":0, "A Gain depth":150, "A Rate":639, "B Freq depth":0, "B Gain":0, "B Gain depth":120, "B Rate":639, "B Phase":180, "Drive":600},
   "B against A": {"LFO Link":1, "B Phase":180, "A Gain":130, "B Gain":-150, "A Gain depth":60, "B Gain depth":60, "A Freq depth":100, "B Freq depth":100, "A Rate":722},
@@ -127,18 +145,20 @@ const PRESETS = SWEEPS ? {
   "Warm Body": {Lo:60, Hi:-60}, "Mid Grit": {Mid:90, Lo:-40, Place:0, Drive:700},
   "Telephone": {Lo:-180, Mid:80, Hi:-120, Speed:350, Drive:850, Output:0}
 };
-// sweepr starts with a clock and a reset patched (for when Sync is on): its Clock settings for the cables below
+// sweepr and splitr start with a clock patched (for when Sync is on): their Clock settings for the cables below; splitr
+// with each filter's own outputs in use as well
 // the pots' banks: a name, the pot that is pressed for it, and what its middle pot then sets
-const BANKS = SWEEPS ? [["Band A", 0, "A Q"], ["A LFO", 0, "A Freq depth"], ["Band B", 1, "B Q"], ["B LFO", 1, "B Freq depth"], ["Tape", 2, "Speed"]] : [["Tape", 0, "Speed"], ["EQ", 0, "Mid"]];
-const PATCH = SWEEPS ? {"Clock":1, "Clock pulse":1, "Clock input":3, "Reset input":4} : {};
-let bpm = 120, clockAt = 0;
+const BANKS = SPLITS ? [["High pass", 0, "HP Q"], ["HP LFO", 0, "HP Freq depth"], ["Low pass", 1, "LP Q"], ["LP LFO", 1, "LP Freq depth"], ["Slopes, output", 2, "LP Slope"]] : SWEEPS ? [["Band A", 0, "A Q"], ["A LFO", 0, "A Freq depth"], ["Band B", 1, "B Q"], ["B LFO", 1, "B Freq depth"], ["Tape", 2, "Speed"]] : [["Tape", 0, "Speed"], ["EQ", 0, "Mid"]];
+const CLOCKED = {"Clock":1, "Clock pulse":1, "Clock input":4};
+const PATCH = SWEEPS ? CLOCKED : SPLITS ? {...CLOCKED, "HP left output":15, "HP right output":16, "LP left output":17, "LP right output":18} : {};
+let bpm = 120, clockAt = 0, trigLeft = 0;
 // what is plugged into each input, and (the first the left ear, the second the right) the outputs listened to
-const CABLES = {none: ["No cable", ""], sound: ["Sound", "#ff9d3b"], noise: ["Noise", "#d5d8d3"], clock: ["Clock, 1/16", "#5aa9ff"], reset: ["Reset, at Play", "#6fd08c"]};
+const CABLES = {none: ["No cable", ""], sound: ["Sound", "#ff9d3b"], noise: ["Noise", "#d5d8d3"], clock: ["Clock, 1/16", "#5aa9ff"], reset: ["Reset, at Play", "#6fd08c"], trig: ["Trigger button", "#ff6a5a"], beat: ["Trigger, every beat", "#ff6a5a"]};
 // four LFOs to patch: a shape, a rate (Hz) and a level (volts, up and down)
 const SHAPES = {Sine: p => Math.sin(2 * Math.PI * p), Triangle: p => 1 - 4 * Math.abs((p + 0.75) % 1 - 0.5), "Saw up": p => 2 * p - 1, "Saw down": p => 1 - 2 * p, Square: p => p < 0.5 ? 1 : -1, Random: null};
-const LFOS = SWEEPS ? [["Sine", 0.2, "#ff7ab0"], ["Triangle", 1, "#c79bff"], ["Random", 4, "#ffe25a"], ["Square", 2, "#5ce0d2"]].map(([shape, hz, col], i) => ({shape, hz, volts: 2, col, name: "LFO " + (i + 1), phase: 0, held: 0.3, now: 0})) : [];
+const LFOS = CVS ? [["Sine", 0.2, "#ff7ab0"], ["Triangle", 1, "#c79bff"], ["Random", 4, "#ffe25a"], ["Square", 2, "#5ce0d2"]].map(([shape, hz, col], i) => ({shape, hz, volts: 2, col, name: "LFO " + (i + 1), phase: 0, held: 0.3, now: 0})) : [];
 LFOS.forEach((l, i) => { CABLES["lfo" + i] = [l.name, l.col]; });
-const cables = SWEEPS ? ["sound", "sound", "clock", "reset"] : ["sound", "sound"];
+const cables = CVS ? ["sound", "sound", "trig", "clock"] : ["sound", "sound"];
 while (cables.length < 12) cables.push("none");
 let heard = [1, 2];
 const levels = new Float32Array(20);
@@ -151,9 +171,10 @@ function valueText(p) {
   const t = w.valueText(p); if (t) return str(t);
   const v = w.value(p), unit = w.info(p, 2), s = w.info(p, 3);
   if (unit === 1) return str(w.choice(p, v));
+  if (unit === 3 && v === w.info(p, 0)) return "-inf dB";
   if (unit === 104) return v ? "Replace" : "Add";
   if (unit >= 100) return v === 0 ? "None" : v <= 12 ? "Input " + v : v <= 20 ? "Output " + (v - 12) : "Aux " + (v - 20);
-  return (v / 10 ** s).toFixed(s) + ({2:" dB", 4:" %", 13:" V", 14:" BPM", 15:"\u00b0"}[unit] || "");
+  return (v / 10 ** s).toFixed(s) + ({2:" dB", 3:" dB", 4:" %", 13:" V", 14:" BPM", 15:"\u00b0"}[unit] || "");
 }
 
 // ---- sound: mono sources peaking at 1, played into both inputs at the level set
@@ -202,9 +223,10 @@ function feed(bus, volts) { // 128 frames into the input jacks; a clock runs whe
       l.phase += l.hz / RATE; if (l.phase >= 1) { l.phase -= 1; l.held = Math.random() * 2 - 1; }
       l.now = l.volts * (SHAPES[l.shape] ? SHAPES[l.shape](l.phase) : l.held);
     }
+    const pressed = trigLeft > 0; if (pressed) --trigLeft;
     for (let j = 0; j < 12; ++j) {
       const c = cables[j];
-      bus[j * N + i] = c.startsWith("lfo") ? LFOS[c[3]].now : c === "clock" ? (clockAt % gap < 240 ? 5 : 0) : !playing || c === "none" ? 0 : c === "sound" ? v : c === "noise" ? (Math.random() * 2 - 1) * volts : clockAt < 240 ? 5 : 0;
+      bus[j * N + i] = c.startsWith("lfo") ? LFOS[c[3]].now : c === "clock" ? (clockAt % gap < 240 ? 5 : 0) : c === "trig" ? (pressed ? 5 : 0) : c === "beat" ? (clockAt % (4 * gap) < 240 ? 5 : 0) : !playing || c === "none" ? 0 : c === "sound" ? v : c === "noise" ? (Math.random() * 2 - 1) * volts : clockAt < 240 ? 5 : 0;
     }
   }
 }
@@ -282,7 +304,7 @@ function buildJacks() {
     if (out) c.querySelector("button").onclick = () => { heard = heard.includes(n) ? heard.filter(h => h !== n) : [...heard, n].slice(-2).sort((a, b) => a - b); };
     else {
       const e = c.querySelector("select");
-      for (const k in CABLES) if (SWEEPS || (k !== "clock" && k !== "reset")) e.add(new Option(CABLES[k][0], k));
+      for (const k in CABLES) if (CVS || !["clock", "reset", "trig", "beat"].includes(k)) e.add(new Option(CABLES[k][0], k));
       e.value = cables[n - 1]; e.onchange = () => { cables[n - 1] = e.value; };
     }
   }
@@ -309,8 +331,11 @@ function buildLfos() {
   $("lfoBox").hidden = !LFOS.length;
   LFOS.forEach((l, i) => {
     const d = document.createElement("fieldset"); d.className = "lfo"; d.style.setProperty("--plug", l.col);
-    d.innerHTML = `<legend><i></i>${l.name} <small></small></legend><select aria-label="${l.name} shape"></select><label><span>Rate <output></output></span><input type="range" min="0" max="1000"></label><label><span>Level <output></output></span><input type="range" min="0" max="5" step="0.1"></label>`;
-    const [rate, level] = d.querySelectorAll("input"), [hz, volts] = d.querySelectorAll("output"), shape = d.querySelector("select");
+    d.innerHTML = `<legend><i></i>${l.name} <small></small></legend><label>Goes into<select class="into"></select></label><label>Shape<select class="shape"></select></label><label><span>Rate <output></output></span><input type="range" min="0" max="1000"></label><label><span>Level <output></output></span><input type="range" min="0" max="5" step="0.1"></label>`;
+    const [rate, level] = d.querySelectorAll("input"), [hz, volts] = d.querySelectorAll("output"), shape = d.querySelector(".shape");
+    d.querySelector(".into").onchange = e => { // (one cable: any other this LFO has is pulled out)
+      const to = +e.target.value; for (let j = 0; j < 12; ++j) if (cables[j] === "lfo" + i) plug(j, "none"); if (to) plug(to - 1, "lfo" + i);
+    };
     for (const k in SHAPES) shape.add(new Option(k)); shape.value = l.shape; shape.onchange = () => { l.shape = shape.value; };
     const show = () => { hz.textContent = l.hz.toFixed(l.hz < 1 ? 2 : 1) + " Hz"; volts.textContent = "\u00b1" + l.volts.toFixed(1) + " V"; };
     rate.value = 1000 * Math.log(l.hz / 0.02) / Math.log(1000); level.value = l.volts; // 0.02 .. 20 Hz
@@ -318,10 +343,21 @@ function buildLfos() {
     show(); $("lfos").append(d);
   });
 }
+function plug(j, cable) { cables[j] = cable; $("jack" + (j + 1)).querySelector("select").value = cable; }
+let intoList = "";
 function drawLfos() {
+  // the inputs by what they modulate now
+  const list = Array.from({length: 8}, (_, k) => { const s = params.find(q => q.name === `CV ${k + 1} input`); return s ? [w.value(s.p), valueText(s.p + 1)] : [0, "Off"]; }).filter(([n, to]) => n >= 1 && n <= 12 && to !== "Off");
+  const fresh = JSON.stringify(list) !== intoList; intoList = JSON.stringify(list);
   LFOS.forEach((l, i) => {
     const to = cables.flatMap((c, j) => c === "lfo" + i ? [j + 1] : []);
     $("lfos").children[i].querySelector("small").textContent = to.length ? "into " + to.join(", ") : "not patched";
+    const e = $("lfos").children[i].querySelector(".into"), now = to.length ? String(to[0]) : "0";
+    if (fresh || ![...e.options].some(o => o.value === now)) {
+      e.replaceChildren(new Option("Nothing", 0), ...list.map(([n, what]) => new Option(`Input ${n}: ${what}`, n)));
+      if (to.length && !list.some(([n]) => n === to[0])) e.add(new Option("Input " + to[0], to[0]));
+    }
+    if (e.value !== now) e.value = now;
     $("lfos").children[i].querySelector("i").style.opacity = 0.25 + 0.75 * Math.max(0, Math.min(1, 0.5 + l.now / 10));
   });
 }
@@ -353,7 +389,7 @@ function drawScope() {
   for (const v of [-10, -5, 0, 5, 10]) { g.strokeStyle = v ? "#dcded8" : "#b9bdb7"; g.beginPath(); g.moveTo(44, Y(v)); g.lineTo(W, Y(v)); g.stroke(); g.fillText(v + " V", 6, Math.min(H - 4, Math.max(12, Y(v) + 4))); }
   const show = 1440, a = i => (hpos + HIST - show - 1500 + i) % HIST; let t = 0; // 30 ms
   while (t < 1400 && !(hin[a(t)] <= 0 && hin[a(t + 1)] > 0)) ++t;
-  for (const [h, col, shift] of [[hin, "#9aa09b", 0], [hout, "#b4500f", 37]]) { // (37 samples: tapr's own delay)
+  for (const [h, col, shift] of [[hin, "#9aa09b", 0], [hout, "#b4500f", SPLITS ? 0 : 37]]) { // (37 samples: tapr's own delay)
     g.strokeStyle = col; g.lineWidth = 1.75; g.beginPath();
     for (let i = 0; i < show; ++i) { const x = 44 + i / show * (W - 44), y = Y(Math.max(-10.5, Math.min(10.5, h[a(t + i + shift)]))); i ? g.lineTo(x, y) : g.moveTo(x, y); }
     g.stroke();
@@ -380,6 +416,7 @@ function frame() {
 
 function apply(values) {
   for (const q of params) if (q.page !== "Routing" && !(q.name in PATCH)) w.set(q.p, values[q.name] ?? w.info(q.p, 4));
+  if (CVS) { cables[2] = values.Trigger ?? "trig"; $("jack3").querySelector("select").value = cables[2]; }
   w.syncPots();
 }
 async function start() {
@@ -388,15 +425,18 @@ async function start() {
   w = made.instance.exports; w.init(RATE);
   for (let g = 0; g < w.pageCount(); ++g) for (let i = 0; i < w.pageSize(g); ++i) { const p = w.pageParam(g, i); params.push({p, name: str(w.name(p)), page: str(w.pageName(g))}); }
   for (const q of params) if (q.name in PATCH) w.set(q.p, PATCH[q.name]);
-  $("press").textContent = SWEEPS
+  $("press").textContent = SPLITS
+    ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for the high-pass, center for the low-pass, right for the slopes and the output, and a filter's again for its LFO (off until you turn it on). That works here too. Outputs 1 and 2 are both filters together; here 3 and 4 are the high-pass alone, 5 and 6 the low-pass."
+    : SWEEPS
     ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for band A, center for band B, right for the tape, and a band's again for its LFO. That works here too."
     : "The buttons over the pots choose what they set. On the module you press any pot instead; that works here too.";
-  $("tempoRow").hidden = !SWEEPS;
+  $("tempoRow").hidden = $("trigger").hidden = !CVS; $("leveller").hidden = SPLITS;
+  $("trigger").onclick = () => { trigLeft = 480; };
   $("tempo").oninput = () => { bpm = +$("tempo").value; const k = $("source").value; if (k !== "file") source = groove(k); pos = 0; clockAt = 0; };
   buildControls(); buildJacks(); buildLfos();
   for (const n in PRESETS) $("preset").add(new Option(n));
   $("preset").onchange = () => { apply(PRESETS[$("preset").value]); };
-  if (SWEEPS) $("source").value = "saws";
+  if (CVS) $("source").value = "saws";
   source = groove($("source").value);
   $("source").onchange = () => { const k = $("source").value; $("file").hidden = k !== "file"; if (k !== "file") { source = groove(k); pos = clockAt = 0; } };
   $("file").onchange = async () => {
