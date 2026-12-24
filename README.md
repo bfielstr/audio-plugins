@@ -15,6 +15,10 @@ to use, not for sale (see [LICENSE](LICENSE)). The current version is **0.34.0**
 | [**tapr**](plugins/tapr/README.md) | A tape saturator: drive into a fast leveller and a clipper that holds the level, highs that soften as the tape speed comes down, and a three-band Cut EQ. The leveller and the EQ each go before or after the saturation. sweepr's tape stage on its own. |
 | [**sunder**](plugins/sunder/README.md) | A germanium compressor with a bass enhancer in front: a FET compressor with six knees, from a soft resistor to a hard Zener, into a germanium output stage whose Feedback adds gain and a resonant bass bump. Bass blends in a band of the low end you tune (20 to 125 Hz), driven into a clipper, before the compressor or after it (Bass Position). Mix blends the compressed and the uncompressed sound, both through the output stage. (It was pinchr, and takes in bubr.) |
 
+**sweepr** and **tapr** also come as plug-ins for the disting NT Eurorack module ([sweepr](plugins/sweepr/nt/README.md),
+[tapr](plugins/tapr/nt/README.md)). [**splitr**](plugins/splitr/README.md), a high-pass and a low-pass side by side, is only for
+that module. None of these are in the installers.
+
 ## Gallery
 
 | | |
@@ -372,6 +376,7 @@ plugins/probr       analysis probe           same structure (scripts/probr_align
 plugins/sweepr      swept bells into tape    same structure
 plugins/tapr        tape saturator, Cut EQ   same structure
 plugins/sunder      compressor, bass         same structure (tools/: sunder_render and sunder_bass_render, for calibrating it)
+plugins/splitr      parallel HP and LP       nt only (a disting NT plug-in; no VST3)
 shared/pluginkit    code all plug-ins share: parameter tables, VST3 controller/editor bases,
                     the preset store, VSTGUI widgets, the instance registry, the macOS host-test harness
 cmake/PluginKit.cmake   SDK fetch + pk_add_plugin() / pk_add_host_test()
