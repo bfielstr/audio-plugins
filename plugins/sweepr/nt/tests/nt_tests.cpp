@@ -576,7 +576,7 @@ static void ui (const char* picture)
     CHECK (potParam (*(Plugin*)s.a, 0) == kDrive && gSetups == 4, "the tape");
 
     std::vector<float> yl, yr;
-    const auto l = music (0.02, 4.0, 48000.0, 1);
+    const auto l = music (0.05, 4.0, 48000.0, 1);
     for (int i = 0; i < 300; ++i)
     {
         for (int p = kBandA; p < kClockIn; ++p)

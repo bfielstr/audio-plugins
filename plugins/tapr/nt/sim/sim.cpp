@@ -1,5 +1,5 @@
 // A stand-in for the disting NT's firmware around a plug-in's real source (NT_PLUGIN: TaprNt.cpp,
-// SweeprNt.cpp or SplitrNt.cpp), compiled to WebAssembly for sim.html.
+// SweeprNt.cpp, SplitrNt.cpp or CrunchrNt.cpp), compiled to WebAssembly for sim.html.
 #include <algorithm>
 #include <cstdint>
 #include <new>
