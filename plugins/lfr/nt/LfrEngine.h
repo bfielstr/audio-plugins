@@ -13,9 +13,9 @@ inline namespace {
 using namespace tapr::nt;
 
 constexpr int kLfos = 6;
-// how far each rate is from Rate, in octaves, at the full Spread: the first is the slowest. (Uneven, so that they do not
-// fall back into step.)
-constexpr float kApart[kLfos] = {-1.0f, -0.57f, -0.19f, 0.23f, 0.61f, 1.0f};
+// how far each rate is from Rate, in octaves, at the full Spread. The last four, which are the ones in use at first, go from
+// the slowest to the fastest. (Uneven, so that they do not fall back into step.)
+constexpr float kApart[kLfos] = {-0.57f, 0.61f, -1.0f, -0.19f, 0.23f, 1.0f};
 constexpr float kMostVolts = 10.0f;
 
 // Rate's 0 .. 1000 as new voltages a second: 0.01 to 20 Hz

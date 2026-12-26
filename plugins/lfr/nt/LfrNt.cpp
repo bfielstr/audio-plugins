@@ -52,7 +52,8 @@ const _NT_parameter kParameters[] = {
     NT_PARAMETER_CV_INPUT ("Rate CV", 0, 0)
     NT_PARAMETER_CV_INPUT ("Amplitude CV", 0, 0)
     NT_PARAMETER_CV_INPUT ("Offset CV", 0, 0)
-    LFO_OUT ("1", 13) LFO_OUT ("2", 14) LFO_OUT ("3", 15) LFO_OUT ("4", 16) LFO_OUT ("5", 17) LFO_OUT ("6", 18)
+    // (the first two are off: outputs 1 and 2 are where the other plug-ins play)
+    LFO_OUT ("1", 0) LFO_OUT ("2", 0) LFO_OUT ("3", 15) LFO_OUT ("4", 16) LFO_OUT ("5", 17) LFO_OUT ("6", 18)
     P ("Rate", 0, 1000, 446, kNT_unitHasStrings, kNT_scalingNone, nullptr) // 0.3 Hz
     P ("Spread", 0, 100, 20, kNT_unitPercent, kNT_scalingNone, nullptr)
     P ("Slew", 0, 100, 100, kNT_unitPercent, kNT_scalingNone, nullptr)

@@ -8,6 +8,12 @@ using Values = std::vector<std::pair<int, int>>;
 using Signal = std::vector<float>;
 constexpr int kLfos = nt::kLfos;
 
+// LFO 1 and 2, which are off at first, on outputs 1 and 2
+static void allOn (Slot& s)
+{
+    s.set (kOut, 13);
+    s.set (kOut + 2, 14);
+}
 // the six outputs over a time, every sample; cv: volts into input 1
 static std::vector<Signal> play (Slot& s, double seconds, float cv = 0.0f, int block = 32)
 {
@@ -26,6 +32,7 @@ static std::vector<Signal> play (Slot& s, double seconds, float cv = 0.0f, int b
 static std::vector<Signal> with (const Values& values, double seconds, float cv = 0.0f)
 {
     Slot s;
+    allOn (s);
     for (auto [p, v] : values)
         s.set (p, v);
     play (s, 0.1, cv); // (the controls glide there)
@@ -55,7 +62,7 @@ static void rates ()
     {
         const double want = middle * std::pow (2.0, 0.2 * nt::kApart[l]);
         std::printf ("    LFO %d: %.3f Hz, should be %.3f\n", l + 1, hz[(size_t)l], want);
-        CHECK (std::fabs (hz[(size_t)l] / want - 1.0) < 0.02 && (l == 0 || hz[(size_t)l] > 1.01 * hz[(size_t)l - 1]), "LFO %d: %g", l, hz[(size_t)l]);
+        CHECK (std::fabs (hz[(size_t)l] / want - 1.0) < 0.02 && (l < 3 || hz[(size_t)l] > 1.01 * hz[(size_t)l - 1]), "LFO %d: %g", l, hz[(size_t)l]);
     }
     for (const auto& y : with ({{kSlew, 0}, {kRate, 700}, {kSpread, 0}}, 30.0))
         CHECK (std::fabs (ratesOf (y) / middle - 1.0) < 0.02, "Spread 0: %g", ratesOf (y));
@@ -110,6 +117,7 @@ static void movement ()
     CHECK (std::fabs (held (half) - 0.5) < 0.03 && held (step) > 0.98, "%g, %g", held (half), held (step));
     // the slowest still moves, and the same at any block
     Slot slow;
+    allOn (slow);
     slow.set (kRate, 0);
     const auto crawl = play (slow, 20.0)[0];
     CHECK (std::fabs (crawl.back () - crawl.front ()) > 1e-3f, "%g", crawl.back () - crawl.front ());
@@ -153,7 +161,16 @@ static void ui (const char* picture)
     for (int p = 0; p < kNumParams; ++p)
         CHECK (seen[p] == 1 && s.a->parameters[p].min <= s.a->parameters[p].def && s.a->parameters[p].def <= s.a->parameters[p].max, "%s", s.a->parameters[p].name);
     for (int l = 0; l < kLfos; ++l)
-        CHECK (s.v[kOut + 2 * l + 1] == 13 + l, "LFO %d's output", l + 1);
+        CHECK (s.v[kOut + 2 * l + 1] == (l < 2 ? 0 : 13 + l), "LFO %d's output", l + 1);
+    {
+        Slot fresh;
+        const auto y = play (fresh, 5.0);
+        for (int l = 0; l < kLfos; ++l)
+        {
+            const auto [lo, hi] = std::minmax_element (y[(size_t)l].begin (), y[(size_t)l].end ());
+            CHECK (l < 2 ? *lo == 0.0f && *hi == 0.0f : *hi - *lo > 0.5f, "output %d at first: %g to %g V", l + 1, *lo, *hi);
+        }
+    }
     char b[64];
     auto text = [&] (int p, int v) { return s.f->parameterString (s.a, p, v, b) ? std::string (b) : std::string ("-"); };
     CHECK (text (kRate, s.v[kRate + 1]) == "0.30 Hz" && text (kRate, 0) == "0.010 Hz" && text (kRate, 1000) == "20.5 Hz", "%s", b);
@@ -170,9 +187,8 @@ static void ui (const char* picture)
     s.f->customUi (s.a, d);
     CHECK (gLastParam == kOffset && gLastValue == 50, "Offset by its pot: %d", gLastValue);
     // off, replacing, and any settings, over a short run
-    s.set (kOut, 0);
+    allOn (s);
     s.set (kOut + 3, 1);
-    CHECK (play (s, 0.1)[0].back () == 0.0f, "an output that is off");
     for (int i = 0; i < 300; ++i)
     {
         for (int p = kRate; p < kPreset; ++p)
