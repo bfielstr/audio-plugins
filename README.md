@@ -16,8 +16,8 @@ to use, not for sale (see [LICENSE](LICENSE)). The current version is **0.34.0**
 | [**sunder**](plugins/sunder/README.md) | A germanium compressor with a bass enhancer in front: a FET compressor with six knees, from a soft resistor to a hard Zener, into a germanium output stage whose Feedback adds gain and a resonant bass bump. Bass blends in a band of the low end you tune (20 to 125 Hz), driven into a clipper, before the compressor or after it (Bass Position). Mix blends the compressed and the uncompressed sound, both through the output stage. (It was pinchr, and takes in bubr.) |
 
 **sweepr** and **tapr** also come as plug-ins for the disting NT Eurorack module ([sweepr](plugins/sweepr/nt/README.md),
-[tapr](plugins/tapr/nt/README.md)). [**splitr**](plugins/splitr/README.md), a high-pass and a low-pass side by side, and
-[**crunchr**](plugins/crunchr/README.md), a multiband tape distortion, are only for that module. None of these are in the installers.
+[tapr](plugins/tapr/nt/README.md)). [**splitr**](plugins/splitr/README.md), a high-pass and a low-pass side by side,
+[**crunchr**](plugins/crunchr/README.md), a multiband tape distortion, and [**voidr**](plugins/voidr/README.md), a huge reverb, are only for that module. None of these are in the installers.
 
 ## Gallery
 
@@ -378,6 +378,7 @@ plugins/tapr        tape saturator, Cut EQ   same structure
 plugins/sunder      compressor, bass         same structure (tools/: sunder_render and sunder_bass_render, for calibrating it)
 plugins/splitr      parallel HP and LP       nt only (a disting NT plug-in; no VST3)
 plugins/crunchr     multiband distortion     nt only, as splitr
+plugins/voidr       huge reverb              nt only, as splitr
 shared/pluginkit    code all plug-ins share: parameter tables, VST3 controller/editor bases,
                     the preset store, VSTGUI widgets, the instance registry, the macOS host-test harness
 cmake/PluginKit.cmake   SDK fetch + pk_add_plugin() / pk_add_host_test()

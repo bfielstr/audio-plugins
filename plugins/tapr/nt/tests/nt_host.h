@@ -37,6 +37,9 @@ extern "C" void NT_setParameterFromUi (uint32_t, uint32_t p, int16_t v)
     gLastParam = (int)p - 1;
     gLastValue = v;
 }
+// (what a plug-in sets from step () reaches it later: Slot::settle)
+static std::vector<std::pair<int, int>> gQueue;
+extern "C" void NT_setParameterFromAudio (uint32_t, uint32_t p, int16_t v) { gQueue.emplace_back ((int)p - 1, v); }
 static void dot (int x, int y, int c)
 {
     if (x < 0 || y < 0 || x > 255 || y > 63)
@@ -80,7 +83,7 @@ static int gFailures = 0, gChecks = 0;
 // ---- one instance in a slot
 struct Slot
 {
-    std::vector<uint64_t> sram, dtc;
+    std::vector<uint64_t> sram, dram, dtc;
     _NT_algorithm* a = nullptr;
     int16_t v[kNumParams + 1] {};
     const _NT_factory* f = (const _NT_factory*)pluginEntry (kNT_selector_factoryInfo, 0);
@@ -90,8 +93,9 @@ struct Slot
         _NT_algorithmRequirements r {};
         f->calculateRequirements (r, nullptr);
         sram.assign (r.sram / 8 + 1, 0xA5A5A5A5A5A5A5A5ull); // (the module's memory is not cleared)
+        dram.assign (r.dram / 8 + 1, 0xA5A5A5A5A5A5A5A5ull);
         dtc.assign (r.dtc / 8 + 1, 0xA5A5A5A5A5A5A5A5ull);
-        a = f->construct ({(uint8_t*)sram.data (), nullptr, (uint8_t*)dtc.data (), nullptr}, r, nullptr);
+        a = f->construct ({(uint8_t*)sram.data (), (uint8_t*)dram.data (), (uint8_t*)dtc.data (), nullptr}, r, nullptr);
         a->vIncludingCommon = v;
         a->v = v + 1;
         for (int p = 0; p < kNumParams; ++p)
@@ -103,6 +107,23 @@ struct Slot
     {
         v[p + 1] = (int16_t)value;
         f->parameterChanged (a, p);
+    }
+    // steps in silence until a chosen preset is in; how many it took
+    int settle ()
+    {
+        std::vector<float> bus (64 * 32);
+        for (int n = 1; n < 5000; ++n)
+        {
+            gQueue.clear ();
+            std::fill (bus.begin (), bus.end (), 0.0f);
+            f->step (a, bus.data (), 8);
+            const auto queue = gQueue;
+            for (auto [p, value] : queue)
+                set (p, value);
+            if (v[kPreset + 1] == 0)
+                return n;
+        }
+        return -1;
     }
     auto& engine () { return *((Plugin*)a)->engine; }
     void run (const std::vector<float>& l, const std::vector<float>& r, std::vector<float>& yl, std::vector<float>& yr, int block,
@@ -143,6 +164,92 @@ static double rms (const std::vector<float>& x, size_t from)
     for (size_t i = from; i < x.size (); ++i)
         s += (double)x[i] * x[i];
     return std::sqrt (s / (double)(x.size () - from));
+}
+
+// The Preset menu: each one loads all it says and nothing it should not, sounds, and leaves a saved patch alone.
+[[maybe_unused]] static void presetMenu ()
+{
+    const auto x = music (1.0, 5.0, 48000.0, 1);
+    char text[64];
+    auto named = [&] (Slot& s, int v) { return s.f->parameterString (s.a, kPreset, v, text) ? std::string (text) : std::string (); };
+    double quietest = 1e9, loudest = 0.0;
+    int longest = 0;
+    for (int n = 1; n <= kNumPresets; ++n)
+    {
+        Slot s;
+        CHECK (s.v[kPreset + 1] == 0 && named (s, 0) == "Choose" && named (s, n) == kPresets[n - 1].name, "preset %d", n);
+        // every setting somewhere else first: what presets cover, and what they must not touch
+        std::vector<int> before (kNumParams);
+        for (int p = 0; p < kPreset; ++p)
+        {
+            const auto& d = s.a->parameters[p];
+            if (p > kOutRMode)
+                s.set (p, d.def < d.max ? d.def + 1 : d.min);
+            before[(size_t)p] = s.v[p + 1];
+        }
+        s.set (kPreset, n);
+        const int steps = s.settle ();
+        longest = std::max (longest, steps);
+        CHECK (steps > 0 && steps < 400, "%s took %d steps", kPresets[n - 1].name, steps);
+        int used = 0;
+        for (int p = 0; p < kPreset; ++p)
+        {
+            const auto& d = s.a->parameters[p];
+            int want = presetCovers (p) ? d.def : before[(size_t)p];
+            for (const auto& e : kPresets[n - 1].set)
+                if (e.p && e.p == p)
+                {
+                    want = e.v;
+                    ++used;
+                    CHECK (presetCovers (p) && e.v >= d.min && e.v <= d.max && e.v != d.def, "%s: %s at %d", kPresets[n - 1].name, d.name, e.v);
+                }
+            CHECK (s.v[p + 1] == want, "%s: %s at %d, not %d", kPresets[n - 1].name, d.name, s.v[p + 1], want);
+        }
+        for (const auto& e : kPresets[n - 1].set)
+            used -= e.p != 0;
+        CHECK (used == 0, "%s sets something twice", kPresets[n - 1].name);
+        CHECK (named (s, 0) == "(" + std::string (kPresets[n - 1].name) + ")", "%s", text);
+        // the patch as saved then changed by hand, loaded into a new one: as it was, and it stays so
+        {
+            int p = 0;
+            while (!presetCovers (p))
+                ++p;
+            s.set (p, s.a->parameters[p].min + 3);
+            Slot t;
+            for (int q = 0; q < kNumParams; ++q)
+                t.set (q, s.v[q + 1]);
+            gQueue.clear ();
+            std::vector<float> l, r;
+            t.run (x, x, l, r, 32);
+            CHECK (gQueue.empty (), "%s: a loaded patch sets %d things", kPresets[n - 1].name, (int)gQueue.size ());
+        }
+        Slot fresh;
+        fresh.set (kPreset, n);
+        fresh.settle ();
+        std::vector<float> l, r;
+        const auto longer = music (3.0, 5.0, 48000.0, 1);
+        fresh.run (longer, longer, l, r, 32);
+        const double loud = 20.0 * std::log10 (rms (l, 48000) / rms (longer, 48000) + 1e-9);
+        std::printf ("    %-22s %+5.1f dB\n", kPresets[n - 1].name, loud);
+        CHECK (loud > -12.0 && loud < 7.0, "%s: %g dB", kPresets[n - 1].name, loud);
+        quietest = std::min (quietest, loud);
+        loudest = std::max (loudest, loud);
+    }
+    // a setting that is held elsewhere (a mapping) does not keep it busy for ever
+    Slot held;
+    held.set (kPreset, 2);
+    std::vector<float> bus (64 * 32);
+    int n = 0;
+    for (; n < 5000 && held.v[kPreset + 1]; ++n)
+    {
+        gQueue.clear ();
+        held.f->step (held.a, bus.data (), 8);
+        for (auto [p, value] : gQueue)
+            if (p == kPreset)
+                held.set (p, value);
+    }
+    CHECK (n < 1000, "held: %d steps", n);
+    std::printf ("    %d presets, %.1f to %.1f dB against the sound going in; in after at most %d steps\n", kNumPresets, quietest, loudest, longest);
 }
 
 // the display as an image (PGM)

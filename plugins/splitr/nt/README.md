@@ -74,6 +74,17 @@ add up. The filters follow it within 2 ms. To open a filter with an envelope, tu
 envelope there: 8 V brings it up by 48 dB. If another algorithm in the preset uses one of these inputs, set that slot
 to **Off**.
 
+## Presets
+
+The first page, **Presets**, has one setting: turn it to a name and press to load it.
+
+Default, Steep and Wide, Two Peaks, Notch, Notch Filled In, Low Pass Only, High Pass Only, LFO: Both Sweep, LFO: Trade Places, LFO: In Time (clock), LFO: Zap (trigger).
+
+A preset sets the sound and leaves the routing, the CV inputs and the levels in volts alone. Those that start with *LFO* turn the built-in LFOs on; the others only move with a CV. *(trigger)* waits for
+triggers at **Trigger input** (input 3), and *(clock)* follows the **Clock** page. The menu then
+shows the last one loaded in brackets. Change what you like and save the module's own preset: it keeps your changes, and
+loading it does not load the menu's preset again.
+
 ## Build
 
 `make -C plugins/splitr/nt` makes `build/splitr.o` (the toolchain: [tapr's README](../../tapr/nt/README.md#build)),

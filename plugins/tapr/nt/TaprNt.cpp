@@ -1,6 +1,8 @@
 // tapr as a disting NT plug-in (the C++ API of github.com/expertsleepersltd/distingNT_API). See README.md.
 #include "NtEngine.h"
 
+#include "tapr/nt/NtPresets.h"
+
 #include <distingnt/api.h>
 
 #include <new>
@@ -42,6 +44,7 @@ enum
     kSoftClip,
     kHardClip,
     kLevel,
+    kPreset,
     kNumParams
 };
 
@@ -54,6 +57,21 @@ constexpr double kFreqOctaves[cut::kBands] = {4.90689059560852, 5.32192809488736
 float freqAt (int band, int v) { return (float)(cut::kFreqMin[band] * nt::exp2d (kFreqOctaves[band] * v / kFreqSteps)); }
 
 #define TAPR_PARAM(n, lo, hi, d, u, s, e) {.name = n, .min = lo, .max = hi, .def = d, .unit = u, .scaling = s, .enumStrings = e},
+
+// What the Preset menu loads (its number is not saved, so the list can change). Routing, the CV inputs, the clock and the
+// levels a patch is set up for are left alone.
+const tapr::nt::Preset kPresets[] = {
+    {"Default", {}},
+    {"Hot Tape", {{kDrive, 950}, {kComp, 150}, {kSpeed, 900}}},
+    {"Soft Tape", {{kDrive, 550}, {kComp, 800}, {kSpeed, 550}}},
+    {"Square Clip", {{kDrive, 1000}, {kComp, 0}, {kSpeed, 1000}, {kMix, 500}}},
+    {"Bus Glue", {{kDrive, 450}, {kComp, 600}, {kCompPlace, 1}, {kMix, 400}, {kOutput, -10}}},
+    {"Warm Body", {{kLo, 60}, {kHi, -60}}},
+    {"Mid Grit", {{kMid, 90}, {kLo, -40}, {kCutPlace, 0}, {kDrive, 700}}},
+    {"Telephone", {{kLo, -180}, {kMid, 80}, {kHi, -120}, {kSpeed, 350}, {kDrive, 850}, {kOutput, 0}}},
+};
+constexpr int kNumPresets = ARRAY_SIZE (kPresets);
+constexpr bool presetCovers (int p) { return p >= kDrive && p < kLevel; }
 
 const _NT_parameter kParameters[] = {
     NT_PARAMETER_AUDIO_INPUT ("Left input", 1, 1)
@@ -78,14 +96,17 @@ const _NT_parameter kParameters[] = {
     TAPR_PARAM ("Soft Clip", 0, 1, 0, kNT_unitEnum, kNT_scalingNone, kOffOn)
     TAPR_PARAM ("Hard Clip", 0, 1, 0, kNT_unitEnum, kNT_scalingNone, kOffOn)
     TAPR_PARAM ("0 dB level", 10, 100, 50, kNT_unitVolts, kNT_scaling10, nullptr)
+    PRESET_PARAMETER (kNumPresets)
 };
 static_assert (ARRAY_SIZE (kParameters) == kNumParams, "one definition for each index");
 
+const uint8_t kPresetPage[] = {kPreset};
 const uint8_t kTapePage[] = {kDrive, kSpeed, kComp, kCompPlace, kTapeOn};
 const uint8_t kCutPage[] = {kLo, kMid, kHi, kLoFreq, kMidFreq, kHiFreq, kCutPlace, kCutOn};
 const uint8_t kOutputPage[] = {kMix, kOutput, kSoftClip, kHardClip, kLevel};
 const uint8_t kRoutingPage[] = {kInL, kInR, kOutL, kOutLMode, kOutR, kOutRMode};
 const _NT_parameterPage kPages[] = {
+    {.name = "Presets", .numParams = ARRAY_SIZE (kPresetPage), .group = 0, .unused = {}, .params = kPresetPage},
     {.name = "Tape", .numParams = ARRAY_SIZE (kTapePage), .group = 0, .unused = {}, .params = kTapePage},
     {.name = "Cut", .numParams = ARRAY_SIZE (kCutPage), .group = 0, .unused = {}, .params = kCutPage},
     {.name = "Output", .numParams = ARRAY_SIZE (kOutputPage), .group = 0, .unused = {}, .params = kOutputPage},
@@ -104,6 +125,7 @@ struct TaprNt : _NT_algorithm
     float level = 5.0f, invLevel = 0.2f; // volts at 0 dBFS
     float shownPeak = 0.0f;
     uint8_t bank = 0;
+    tapr::nt::PresetMenu presets;
 };
 using Plugin = TaprNt; // (for the tests and the simulation)
 inline int potParam (const TaprNt& self, int i) { return kPots[self.bank][i]; }
@@ -158,6 +180,7 @@ void parameterChanged (_NT_algorithm* base, int p)
             self->level = v * 0.1f;
             self->invLevel = 1.0f / self->level;
             break;
+        case kPreset: self->presets.choose (v, kNumPresets); break;
         default: break;
     }
 }
@@ -168,6 +191,7 @@ void step (_NT_algorithm* base, float* busFrames, int numFramesBy4)
     nt::Engine& engine = *self->engine;
     if (engine.sampleRate () != (double)NT_globals.sampleRate)
         engine.prepare (NT_globals.sampleRate);
+    self->presets.step (self, kParameters, kNumParams, kPreset, kPresets, presetCovers);
 
     const int n = numFramesBy4 * 4;
     auto bus = [&] (int p) -> float* { return self->v[p] > 0 ? busFrames + (self->v[p] - 1) * n : nullptr; };
@@ -202,8 +226,10 @@ void step (_NT_algorithm* base, float* busFrames, int numFramesBy4)
 }
 
 _NT_DRAM_SECTION
-int parameterString (_NT_algorithm*, int p, int v, char* buff)
+int parameterString (_NT_algorithm* base, int p, int v, char* buff)
 {
+    if (p == kPreset)
+        return ((TaprNt*)base)->presets.text (buff, v, kPresets, kNumPresets);
     if (p < kLoFreq || p > kHiFreq)
         return 0;
     const float hz = freqAt (p - kLoFreq, v);

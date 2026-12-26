@@ -89,14 +89,14 @@ input[type=range] { width:100%; accent-color:#1b1d1c; margin:6px 0; }
     <button class="go" id="play">Play</button>
     <button class="go" id="trigger" hidden>Send a trigger</button>
     <label>Sound
-      <select id="source"><option value="groove">Drums and bass</option><option value="bass">Saw bass</option><option value="saws">Detuned saws, F1</option><option value="sine">Sine, 110 Hz</option><option value="file">My own audio file</option></select>
+      <select id="source"><option value="groove">Drums and bass</option><option value="bass">Saw bass</option><option value="saws">Detuned saws, F1</option><option value="plucks">Plucks, with gaps</option><option value="sine">Sine, 110 Hz</option><option value="file">My own audio file</option></select>
     </label>
     <input type="file" id="file" accept="audio/*" aria-label="Audio file" hidden>
     <label><span>Sound level <output id="involts"></output></span><input type="range" id="level" min="0.1" max="10" step="0.1" value="5"></label>
     <label id="tempoRow" hidden><span>Clock tempo <output id="tempoText"></output></span><input type="range" id="tempo" min="60" max="180" step="1" value="120"></label>
     <label><span>Listening volume <output id="vol"></output></span><input type="range" id="volume" min="0" max="100" value="35"></label>
     <label class="check"><input type="checkbox" id="bypass">Hear the plug-in's input instead</label>
-    <label>Settings to try
+    <label>Presets
       <select id="preset"></select>
     </label>
   </section>
@@ -111,55 +111,11 @@ input[type=range] { width:100%; accent-color:#1b1d1c; margin:6px 0; }
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const NAME = "@NAME@", SWEEPS = NAME === "sweepr", SPLITS = NAME === "splitr", CRUNCHES = NAME === "crunchr", CLOCKS = SWEEPS || SPLITS, CVS = CLOCKS || CRUNCHES;
-// (Trigger: the cable in input 3)
-const PRESETS = CRUNCHES ? {
-  "Default": {},
-  "Crunch from the lows": {"Low Level":180},
-  "Crunch from the mids": {"Mid Level":180},
-  "Crunch from the highs": {"High Level":240},
-  "All three up": {"Low Level":150, "Mid Level":150, "High Level":150},
-  "Square": {"Low Level":360, "Mid Level":360, "High Level":360, "Output":-60},
-  "Lows saturated, no clipper": {"Low Drive":300, "Low Level":-30, "Mid Drive":0, "High Drive":0},
-  "Hot tape on every band": {"Low Drive":240, "Mid Drive":240, "High Drive":240, "Low Level":-30, "Mid Level":-30, "High Level":-30},
-  "Crunch under the clean sound": {"Low Level":240, "Mid Level":240, "High Level":180, "Mix":35},
-  "Clean": {"Low Drive":0, "Mid Drive":0, "High Drive":0, "Low Level":-60, "Mid Level":-60, "High Level":-60}
-} : SPLITS ? {
-  "Default": {},
-  "Both LFOs on": {"HP LFO":1, "LP LFO":1},
-  "Volumes trade places": {"HP LFO":1, "LP LFO":1, "HP Freq depth":0, "LP Freq depth":0, "HP Volume depth":180, "LP Volume depth":180, "HP Rate":639, "LFO Link":1, "LP Phase":180},
-  "Zap on every beat": {"HP LFO":1, "LP LFO":1, "Trigger mode":2, "HP Freq depth":300, "HP Rate":688, "LP Freq depth":300, "LP Q":600, "LP Rate":688, Trigger:"beat"},
-  "In time with the clock": {"HP LFO":1, "LP LFO":1, "HP Sync":1, "LP Sync":1, "HP Division":8, "LP Division":11},
-  "Steep, wide apart": {"HP Freq":1039, "HP Q":216, "LP Q":216, "HP Slope":5, "LP Freq":346, "LP Slope":5},
-  "Two peaks": {"HP Freq":736, "HP Q":700, "HP Slope":3, "LP Freq":476, "LP Q":700, "LP Slope":3, "Output":-60},
-  "Notch": {"HP Freq":650, "LP Freq":650, "HP Q":216, "LP Q":216, "HP Slope":1, "LP Slope":1},
-  "Notch filled in (HP Invert)": {"HP Freq":650, "LP Freq":650, "HP Q":216, "LP Q":216, "HP Slope":1, "LP Slope":1, "HP Invert":1},
-  "Low pass only": {"HP Volume":-600, "LP Q":600, "LP Slope":3},
-  "High pass only": {"LP Volume":-600, "HP Q":600, "HP Slope":3}
-} : SWEEPS ? {
-  "Default": {},
-  "Zap on every beat": {"Trigger mode":2, "A Freq depth":400, "A Q":600, "A Rate":688, "B Freq depth":400, "B Rate":688, Trigger:"beat"},
-  "Zap, gain too": {"Trigger mode":2, "A Gain":0, "A Gain depth":180, "A Freq depth":400, "A Q":600, "A Rate":722, "B Gain":0, "B Gain depth":-180, "B Rate":722, Trigger:"beat"},
-  "Zap upwards": {"Trigger mode":2, "A Freq":378, "A Freq depth":-300, "A Rate":688, "B Freq depth":-200, "B Rate":688, Trigger:"beat"},
-  "One sweep a beat": {"Trigger mode":1, "A Rate":688, "B Rate":688, Trigger:"beat"},
-  "Gain swells with the sweep": {"A Gain":40, "A Gain depth":120, "B Gain":-60, "B Gain depth":-90},
-  "Gain only": {"A Freq depth":0, "A Gain":0, "A Gain depth":150, "A Rate":639, "B Freq depth":0, "B Gain":0, "B Gain depth":120, "B Rate":639, "B Phase":180, "Drive":600},
-  "B against A": {"LFO Link":1, "B Phase":180, "A Gain":130, "B Gain":-150, "A Gain depth":60, "B Gain depth":60, "A Freq depth":100, "B Freq depth":100, "A Rate":722},
-  "In time with the clock": {"A Sync":1, "B Sync":1, "A Division":8, "B Division":11},
-  "Clean Sweep": {"A Freq":413, "A Q":664, "A Gain":120, "A Rate":472, "B Gain":0, "B Freq depth":0, "Tape":0},
-  "Slow Wobble": {"A Freq":208, "A Q":332, "B Q":445, "A Gain":130, "B Gain":-150, "A Rate":472, "A Shape":1, "A Freq depth":150, "B Rate":388, "B Shape":1, "B Freq depth":-100, "Drive":600},
-  "Talking Mids": {"A Freq":502, "A Q":552, "A Gain":120, "B Freq":612, "B Q":595, "B Gain":-100, "A Rate":722, "A Shape":6, "A Freq depth":150, "B Freq depth":150, "B Phase":180, "LFO Link":1, "Drive":500, "Compression":200},
-  "Dark Tape": {"A Freq":208, "A Q":332, "B Q":445, "A Gain":130, "B Gain":-150, "A Rate":388, "A Freq depth":50, "B Rate":388, "B Freq depth":50, "B Phase":90, "Drive":850, "Speed":250, "Compression":600}
-} : {
-  "Default": {}, "Hot Tape": {Drive:950, Compression:150, Speed:900}, "Soft Tape": {Drive:550, Compression:800, Speed:550},
-  "Square Clip": {Drive:1000, Compression:0, Speed:1000, Mix:500}, "Bus Glue": {Drive:450, Compression:600, Comp:1, Mix:400, Output:-10},
-  "Warm Body": {Lo:60, Hi:-60}, "Mid Grit": {Mid:90, Lo:-40, Place:0, Drive:700},
-  "Telephone": {Lo:-180, Mid:80, Hi:-120, Speed:350, Drive:850, Output:0}
-};
+const NAME = "@NAME@", SWEEPS = NAME === "sweepr", SPLITS = NAME === "splitr", CRUNCHES = NAME === "crunchr", VOIDS = NAME === "voidr", CLOCKS = SWEEPS || SPLITS, CVS = CLOCKS || CRUNCHES || VOIDS;
 // sweepr and splitr start with a clock patched (for when Sync is on): their Clock settings for the cables below; splitr
 // with each filter's own outputs in use as well
 // the pots' banks: a name, the pot that is pressed for it, and what its middle pot then sets
-const BANKS = CRUNCHES ? [["Levels", 0, "Mid Level"], ["Drives", 1, "Mid Drive"], ["Band Mixes", 1, "Mid Mix"], ["Splits, Mix", 2, "High split"]] : SPLITS ? [["High pass", 0, "HP Q"], ["HP LFO", 0, "HP Freq depth"], ["Low pass", 1, "LP Q"], ["LP LFO", 1, "LP Freq depth"], ["Slopes, output", 2, "LP Slope"]] : SWEEPS ? [["Band A", 0, "A Q"], ["A LFO", 0, "A Freq depth"], ["Band B", 1, "B Q"], ["B LFO", 1, "B Freq depth"], ["Tape", 2, "Speed"]] : [["Tape", 0, "Speed"], ["EQ", 0, "Mid"]];
+const BANKS = VOIDS ? [["Decay, Gravity, Tone", 0, "Gravity"], ["Size, Predelay, Mix", 1, "Predelay"], ["Shimmer, Mod, Output", 1, "Mod depth"]] : CRUNCHES ? [["Levels", 0, "Mid Level"], ["Drives", 1, "Mid Drive"], ["Band Mixes", 1, "Mid Mix"], ["Splits, Mix", 2, "High split"]] : SPLITS ? [["High pass", 0, "HP Q"], ["HP LFO", 0, "HP Freq depth"], ["Low pass", 1, "LP Q"], ["LP LFO", 1, "LP Freq depth"], ["Slopes, output", 2, "LP Slope"]] : SWEEPS ? [["Band A", 0, "A Q"], ["A LFO", 0, "A Freq depth"], ["Band B", 1, "B Q"], ["B LFO", 1, "B Freq depth"], ["Tape", 2, "Speed"]] : [["Tape", 0, "Speed"], ["EQ", 0, "Mid"]];
 const CLOCKED = {"Clock":1, "Clock pulse":1, "Clock input":4};
 const PATCH = SWEEPS ? CLOCKED : SPLITS ? {...CLOCKED, "HP left output":15, "HP right output":16, "LP left output":17, "LP right output":18} : {};
 let bpm = 120, clockAt = 0, trigLeft = 0;
@@ -192,6 +148,18 @@ function valueText(p) {
 function groove(kind) {
   const beat = RATE * 60 / bpm, len = Math.round(beat * 8), x = new Float32Array(len), step = beat / 4;
   if (kind === "sine") { const y = new Float32Array(RATE); return y.map((_, i) => Math.sin(2 * Math.PI * 110 * i / RATE)); }
+  if (kind === "plucks") { // two short chords and a snap in eight beats: room to hear a tail
+    for (const [at, notes] of [[0, [57, 64, 71]], [3, [60, 67, 74]], [4.5, []]]) {
+      const from = Math.round(at * beat);
+      for (let i = 0; i < RATE * 0.9 && from + i < len; ++i) {
+        const t = i / RATE; let v = 0;
+        for (const n of notes) { const w = 2 * Math.PI * 440 * 2 ** ((n - 69) / 12) * t; v += (Math.sin(w) + 0.5 * Math.sin(2 * w) * Math.exp(-t * 6) + 0.3 * Math.sin(3 * w) * Math.exp(-t * 12)) * Math.exp(-t * 5) * Math.min(1, t * 400); }
+        if (!notes.length) v = 2 * (Math.random() * 2 - 1) * Math.exp(-t * 40);
+        x[from + i] += v;
+      }
+    }
+    return normal(x);
+  }
   if (kind === "saws") { // F1 (43.65 Hz) and one 10 cents to each side; 20 s, a whole number of cycles of each, so the loop has no seam
     const y = new Float32Array(RATE * 20);
     for (const [hz, gain, start] of [[43.65, 1, 0], [43.4, 0.8, 0.37], [43.9, 0.8, 0.71]]) {
@@ -420,14 +388,19 @@ function frame() {
     $("pot" + i).setAttribute("aria-label", name); $("pot" + i).setAttribute("aria-valuenow", Math.round(v * 100)); $("pot" + i).setAttribute("aria-valuetext", valueText(p));
   }
   const middle = str(w.name(w.potParam(1))); BANKS.forEach((b, i) => $("banks").children[i].setAttribute("aria-pressed", b[2] === middle));
+  if (VOIDS) $("freeze").setAttribute("aria-pressed", routed("Freeze") === 1);
   if (++slow % 12 === 0) { $("pin").textContent = peakIn.toFixed(1) + " V peak"; $("pout").textContent = peakOut.toFixed(1) + " V peak"; $("gr").textContent = w.gainDb().toFixed(1) + " dB"; peakIn = peakOut = 0; }
   $("tempoText").textContent = bpm + " BPM"; $("involts").textContent = (+$("level").value).toFixed(1) + " V peak"; $("vol").textContent = $("volume").value + " %";
   requestAnimationFrame(frame);
 }
 
-function apply(values) {
-  for (const q of params) if (q.page !== "Routing" && !(q.name in PATCH)) w.set(q.p, values[q.name] ?? w.info(q.p, 4));
-  if (CLOCKS) { cables[2] = values.Trigger ?? "trig"; $("jack3").querySelector("select").value = cables[2]; }
+// a preset from the plug-in's own menu (0: the first, its defaults)
+function load(n) {
+  const menu = params.find(q => q.name === "Preset").p;
+  w.set(menu, n + 1);
+  const bus = new Float32Array(w.memory.buffer, w.bus(), 64 * N);
+  for (let i = 0; i < 400 && w.value(menu); ++i) { bus.fill(0); w.step(); } // (it sets one parameter a step)
+  if (CLOCKS) plug(2, routed("Trigger mode") ? "beat" : "trig"); // (one that waits for triggers gets some)
   w.syncPots();
 }
 async function start() {
@@ -436,20 +409,24 @@ async function start() {
   w = made.instance.exports; w.init(RATE);
   for (let g = 0; g < w.pageCount(); ++g) for (let i = 0; i < w.pageSize(g); ++i) { const p = w.pageParam(g, i); params.push({p, name: str(w.name(p)), page: str(w.pageName(g))}); }
   for (const q of params) if (q.name in PATCH) w.set(q.p, PATCH[q.name]);
-  $("press").textContent = CRUNCHES
+  $("press").textContent = VOIDS
+    ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for Decay, Gravity and Tone, center for the rest, and right to freeze the tail and let it go. That works here too. The display is what one short sound turns into over the next eight seconds."
+    : CRUNCHES
     ? "The buttons over the pots choose what they set, a pot for each band. On the module you press a pot instead: left for the Levels, center for the Drives (again: the bands' Mixes), right for the splits and Mix. That works here too. On the display the line across is the clipper's ceiling: what rises over it crunches. The box on the right is the three bands together."
     : SPLITS
     ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for the high-pass, center for the low-pass, right for the slopes and the output, and a filter's again for its LFO (off until you turn it on). That works here too. Outputs 1 and 2 are both filters together; here 3 and 4 are the high-pass alone, 5 and 6 the low-pass."
     : SWEEPS
     ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for band A, center for band B, right for the tape, and a band's again for its LFO. That works here too."
     : "The buttons over the pots choose what they set. On the module you press any pot instead; that works here too.";
-  $("tempoRow").hidden = $("trigger").hidden = !CLOCKS; $("leveller").hidden = SPLITS; if (CRUNCHES) $("leveller").firstChild.data = "Clipper ";
+  $("tempoRow").hidden = $("trigger").hidden = !CLOCKS; $("leveller").hidden = SPLITS || VOIDS; if (CRUNCHES) $("leveller").firstChild.data = "Clipper ";
   $("trigger").onclick = () => { trigLeft = 480; };
   $("tempo").oninput = () => { bpm = +$("tempo").value; const k = $("source").value; if (k !== "file") source = groove(k); pos = 0; clockAt = 0; };
   buildControls(); buildJacks(); buildLfos();
-  for (const n in PRESETS) $("preset").add(new Option(n));
-  $("preset").onchange = () => { apply(PRESETS[$("preset").value]); };
-  if (CVS) $("source").value = "saws";
+  if (VOIDS) { const b = document.createElement("button"); b.textContent = "Freeze"; b.id = "freeze"; b.onclick = () => pressPot(2); $("banks").append(b); }
+  for (let i = 0; i < w.presetCount(); ++i) $("preset").add(new Option(str(w.presetName(i)), i));
+  $("preset").onchange = () => load(+$("preset").value);
+  select(w.potParam(0));
+  if (CVS) $("source").value = VOIDS ? "plucks" : "saws";
   source = groove($("source").value);
   $("source").onchange = () => { const k = $("source").value; $("file").hidden = k !== "file"; if (k !== "file") { source = groove(k); pos = clockAt = 0; } };
   $("file").onchange = async () => {

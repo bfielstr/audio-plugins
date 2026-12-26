@@ -1,6 +1,8 @@
 // sweepr as a disting NT plug-in (the C++ API of github.com/expertsleepersltd/distingNT_API). See README.md.
 #include "SweeprEngine.h"
 
+#include "tapr/nt/NtPresets.h"
+
 #include <distingnt/api.h>
 
 #include <new>
@@ -60,6 +62,7 @@ enum
     kCv, // kCvSlots of kCvFields
     kTrigIn = kCv + 24,
     kTrigMode,
+    kPreset,
     kNumParams
 };
 enum
@@ -109,6 +112,27 @@ double qAt (int v) { return bell::kQMin * nt::exp2d (kQOctaves * v / kSteps); }
     P (n " to", 0, kNumTo - 1, to, kNT_unitEnum, kNT_scalingNone, kTo)      \
     P (n " depth", -100, 100, 100, kNT_unitPercent, kNT_scalingNone, nullptr)
 
+// What the Preset menu loads (its number is not saved, so the list can change). Routing, the CV inputs, the clock and the
+// levels a patch is set up for are left alone.
+const tapr::nt::Preset kPresets[] = {
+    {"Default", {}},
+    {"Clean Sweep", {{(int)kBandA + kFreq, 413}, {(int)kBandA + kQ, 664}, {(int)kBandA + kGain, 120}, {(int)kBandA + kRate, 472}, {(int)kBandB + kGain, 0}, {(int)kBandB + kDepth, 0}, {kTapeOn, 0}}},
+    {"Slow Wobble", {{(int)kBandA + kFreq, 208}, {(int)kBandA + kQ, 332}, {(int)kBandA + kGain, 130}, {(int)kBandA + kRate, 472}, {(int)kBandA + kShape, 1}, {(int)kBandA + kDepth, 150}, {(int)kBandB + kQ, 445}, {(int)kBandB + kGain, -150}, {(int)kBandB + kRate, 388}, {(int)kBandB + kShape, 1}, {(int)kBandB + kDepth, -100}, {kDrive, 600}}},
+    {"Talking Mids", {{(int)kBandA + kFreq, 502}, {(int)kBandA + kQ, 552}, {(int)kBandA + kGain, 120}, {(int)kBandA + kRate, 722}, {(int)kBandA + kShape, 6}, {(int)kBandA + kDepth, 150}, {(int)kBandB + kFreq, 612}, {(int)kBandB + kQ, 595}, {(int)kBandB + kGain, -100}, {(int)kBandB + kDepth, 150}, {(int)kBandB + kPhase, 180}, {kLink, 1}, {kDrive, 500}, {kComp, 200}}},
+    {"Dark Tape", {{(int)kBandA + kFreq, 208}, {(int)kBandA + kQ, 332}, {(int)kBandA + kGain, 130}, {(int)kBandA + kRate, 388}, {(int)kBandA + kDepth, 50}, {(int)kBandB + kQ, 445}, {(int)kBandB + kGain, -150}, {(int)kBandB + kRate, 388}, {(int)kBandB + kDepth, 50}, {(int)kBandB + kPhase, 90}, {kDrive, 850}, {kSpeed, 250}, {kComp, 600}}},
+    {"Gain Swells", {{(int)kBandA + kGain, 40}, {(int)kBandA + kGainDepth, 120}, {(int)kBandB + kGain, -60}, {(int)kBandB + kGainDepth, -90}}},
+    {"Gain Only", {{(int)kBandA + kDepth, 0}, {(int)kBandA + kGain, 0}, {(int)kBandA + kGainDepth, 150}, {(int)kBandA + kRate, 639}, {(int)kBandB + kDepth, 0}, {(int)kBandB + kGain, 0}, {(int)kBandB + kGainDepth, 120}, {(int)kBandB + kRate, 639}, {(int)kBandB + kPhase, 180}, {kDrive, 600}}},
+    {"B Against A", {{(int)kBandA + kGain, 130}, {(int)kBandA + kGainDepth, 60}, {(int)kBandA + kDepth, 100}, {(int)kBandA + kRate, 722}, {(int)kBandB + kGain, -150}, {(int)kBandB + kGainDepth, 60}, {(int)kBandB + kDepth, 100}, {(int)kBandB + kPhase, 180}, {kLink, 1}}},
+    {"In Time (clock)", {{(int)kBandA + kSync, 1}, {(int)kBandB + kSync, 1}, {(int)kBandB + kDivision, 11}}},
+    {"Still (CV only)", {{(int)kBandA + kLfo, 0}, {(int)kBandB + kLfo, 0}}},
+    {"Zap (trigger)", {{(int)kBandA + kDepth, 400}, {(int)kBandA + kQ, 600}, {(int)kBandA + kRate, 688}, {(int)kBandB + kDepth, 400}, {(int)kBandB + kRate, 688}, {kTrigMode, 2}}},
+    {"Zap Gain (trigger)", {{(int)kBandA + kGain, 0}, {(int)kBandA + kGainDepth, 180}, {(int)kBandA + kDepth, 400}, {(int)kBandA + kQ, 600}, {(int)kBandA + kRate, 722}, {(int)kBandB + kGain, 0}, {(int)kBandB + kGainDepth, -180}, {(int)kBandB + kRate, 722}, {kTrigMode, 2}}},
+    {"Zap Up (trigger)", {{(int)kBandA + kFreq, 378}, {(int)kBandA + kDepth, -300}, {(int)kBandA + kRate, 688}, {(int)kBandB + kDepth, -200}, {(int)kBandB + kRate, 688}, {kTrigMode, 2}}},
+    {"Resync (trigger)", {{(int)kBandA + kRate, 688}, {(int)kBandB + kRate, 688}, {kTrigMode, 1}}},
+};
+constexpr int kNumPresets = ARRAY_SIZE (kPresets);
+constexpr bool presetCovers (int p) { return (p >= kBandA && p < kLevel) || p == kTrigMode; }
+
 const _NT_parameter kParameters[] = {
     NT_PARAMETER_AUDIO_INPUT ("Left input", 1, 1)
     NT_PARAMETER_AUDIO_INPUT ("Right input", 0, 2)
@@ -141,6 +165,7 @@ const _NT_parameter kParameters[] = {
     CV_SLOT ("CV 8", 12, 10)
     NT_PARAMETER_CV_INPUT ("Trigger input", 0, 3)
     P ("Trigger mode", 0, 2, 0, kNT_unitEnum, kNT_scalingNone, kTriggerModes)
+    PRESET_PARAMETER (kNumPresets)
 };
 static_assert (ARRAY_SIZE (kParameters) == kNumParams, "one definition for each index");
 
@@ -154,8 +179,9 @@ const uint8_t kPageTrigger[] = {kTrigIn, kTrigMode};
 #define CV_ROW(i) kCv + 3 * i, kCv + 3 * i + 1, kCv + 3 * i + 2
 const uint8_t kPageCv[] = {CV_ROW (0), CV_ROW (1), CV_ROW (2), CV_ROW (3), CV_ROW (4), CV_ROW (5), CV_ROW (6), CV_ROW (7)};
 const uint8_t kPageRouting[] = {kInL, kInR, kOutL, kOutLMode, kOutR, kOutRMode};
+const uint8_t kPagePreset[] = {kPreset};
 #define PAGE(n, g, p) {.name = n, .numParams = ARRAY_SIZE (p), .group = g, .unused = {}, .params = p},
-const _NT_parameterPage kPages[] = {PAGE ("Band A", 0, kPageA) PAGE ("Band B", 0, kPageB) PAGE ("Tape", 0, kPageTape) PAGE ("Output", 0, kPageOutput) PAGE ("Trigger", 0, kPageTrigger) PAGE ("Clock", 0, kPageClock) PAGE ("CV", 0, kPageCv)
+const _NT_parameterPage kPages[] = {PAGE ("Presets", 0, kPagePreset) PAGE ("Band A", 0, kPageA) PAGE ("Band B", 0, kPageB) PAGE ("Tape", 0, kPageTape) PAGE ("Output", 0, kPageOutput) PAGE ("Trigger", 0, kPageTrigger) PAGE ("Clock", 0, kPageClock) PAGE ("CV", 0, kPageCv)
                                         PAGE ("Routing", 0, kPageRouting)};
 const _NT_parameterPages kParameterPages = {.numPages = ARRAY_SIZE (kPages), .pages = kPages};
 
@@ -166,6 +192,7 @@ struct SweeprNt : _NT_algorithm
     float level = 5.0f, invLevel = 0.2f; // volts at 0 dBFS
     nt::LfoInputs lfoInputs;
     uint8_t bank = 0;
+    tapr::nt::PresetMenu presets;
 };
 using Plugin = SweeprNt; // (for the tests and the simulation)
 
@@ -261,6 +288,7 @@ void parameterChanged (_NT_algorithm* base, int p)
             break;
         case kTempo: e.clock.bpm = v * 0.1; break;
         case kTrigMode: e.triggerMode = v; break;
+        case kPreset: self->presets.choose (v, kNumPresets); break;
         default: break;
     }
 }
@@ -302,6 +330,7 @@ void step (_NT_algorithm* base, float* busFrames, int numFramesBy4)
     nt::SweeprEngine& engine = *self->engine;
     if (engine.sampleRate () != (double)NT_globals.sampleRate)
         engine.prepare (NT_globals.sampleRate);
+    self->presets.step (self, kParameters, kNumParams, kPreset, kPresets, presetCovers);
 
     const int n = numFramesBy4 * 4;
     auto bus = [&] (int p) -> float* { return self->v[p] > 0 ? busFrames + (self->v[p] - 1) * n : nullptr; };
@@ -358,8 +387,10 @@ int withUnit (char* buff, int len, const char* unit)
 }
 
 _NT_DRAM_SECTION
-int parameterString (_NT_algorithm*, int p, int v, char* buff)
+int parameterString (_NT_algorithm* base, int p, int v, char* buff)
 {
+    if (p == kPreset)
+        return ((SweeprNt*)base)->presets.text (buff, v, kPresets, kNumPresets);
     if (p < kBandA || p >= kLink)
         return 0;
     switch ((p - kBandA) % kBandFields)

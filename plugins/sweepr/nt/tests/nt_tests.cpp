@@ -595,6 +595,6 @@ static void ui (const char* picture)
 
 int main (int argc, char** argv)
 {
-    return runTests ({{"maths", maths}, {"same as the desktop", sameAsDesktop}, {"gain depth", gainDepth}, {"CV inputs", cvInputs}, {"clocks", clocks}, {"trigger", triggers}, {"robust", robust}, {"ui", [&] { ui (argc > 1 ? argv[1] : nullptr); }}},
+    return runTests ({{"maths", maths}, {"same as the desktop", sameAsDesktop}, {"gain depth", gainDepth}, {"CV inputs", cvInputs}, {"clocks", clocks}, {"trigger", triggers}, {"robust", robust}, {"presets", presetMenu}, {"ui", [&] { ui (argc > 1 ? argv[1] : nullptr); }}},
                      sizeof (nt::SweeprEngine), sizeof (SweeprNt));
 }

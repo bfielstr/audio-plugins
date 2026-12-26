@@ -1,5 +1,5 @@
 // A stand-in for the disting NT's firmware around a plug-in's real source (NT_PLUGIN: TaprNt.cpp,
-// SweeprNt.cpp, SplitrNt.cpp or CrunchrNt.cpp), compiled to WebAssembly for sim.html.
+// SweeprNt.cpp, SplitrNt.cpp, CrunchrNt.cpp or VoidrNt.cpp), compiled to WebAssembly for sim.html.
 #include <algorithm>
 #include <cstdint>
 #include <new>
@@ -107,6 +107,7 @@ EXPORT (set) void simSet (int p, int v)
     gFactory->parameterChanged (gAlg, p);
 }
 extern "C" void NT_setParameterFromUi (uint32_t, uint32_t p, int16_t v) { simSet ((int)p - 1, v); }
+extern "C" void NT_setParameterFromAudio (uint32_t, uint32_t p, int16_t v) { simSet ((int)p - 1, v); }
 extern "C" void NT_requestSetupUi (void) { gSetup = true; }
 
 EXPORT (init) void simInit (int sampleRate)
@@ -115,7 +116,10 @@ EXPORT (init) void simInit (int sampleRate)
     gFactory = (const _NT_factory*)pluginEntry (kNT_selector_factoryInfo, 0);
     _NT_algorithmRequirements r {};
     gFactory->calculateRequirements (r, nullptr);
-    gAlg = gFactory->construct ({gSram, nullptr, gDtc, nullptr}, r, nullptr);
+    uint8_t* dram = nullptr; // (new pages at the end of the memory, for a plug-in that asks for some)
+    if (r.dram)
+        dram = (uint8_t*)(__builtin_wasm_memory_grow (0, (r.dram + 65535) / 65536) * 65536);
+    gAlg = gFactory->construct ({gSram, dram, gDtc, nullptr}, r, nullptr);
     gAlg->vIncludingCommon = gValues;
     gAlg->v = gValues + 1;
     for (int p = 0; p < kNumParams; ++p)
@@ -154,6 +158,8 @@ EXPORT (pot) void simPot (int i, float value, int press)
 EXPORT (syncPots) void simSyncPots () { gFactory->setupUi (gAlg, gPots); }
 EXPORT (value) int simValue (int p) { return gValues[p + 1]; }
 EXPORT (valueText) const char* simValueText (int p) { return gFactory->parameterString (gAlg, p, gValues[p + 1], gText) ? gText : nullptr; }
+EXPORT (presetCount) int simPresetCount () { return kNumPresets; }
+EXPORT (presetName) const char* simPresetName (int i) { return kPresets[i].name; }
 EXPORT (pageCount) int simPageCount () { return (int)gAlg->parameterPages->numPages; }
 EXPORT (pageName) const char* simPageName (int g) { return gAlg->parameterPages->pages[g].name; }
 EXPORT (pageSize) int simPageSize (int g) { return gAlg->parameterPages->pages[g].numParams; }

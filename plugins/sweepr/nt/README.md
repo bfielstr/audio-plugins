@@ -94,6 +94,17 @@ nothing past that level.
 Routing, **0 dB level**, mono and **Drive** to **Hard Clip** are as in [tapr](../../tapr/nt/README.md#patch-it)
 (**Drive** goes to 100 % here, as on the desktop).
 
+## Presets
+
+The first page, **Presets**, has one setting: turn it to a name and press to load it.
+
+Default, Clean Sweep, Slow Wobble, Talking Mids, Dark Tape, Gain Swells, Gain Only, B Against A, In Time (clock), Still (CV only), Zap (trigger), Zap Gain (trigger), Zap Up (trigger), Resync (trigger).
+
+A preset sets the sound and leaves the routing, the CV inputs and the levels in volts alone. Those marked *(trigger)* wait for triggers at **Trigger input** (input 3), and the one marked *(clock)*
+follows the **Clock** page. The menu then
+shows the last one loaded in brackets. Change what you like and save the module's own preset: it keeps your changes, and
+loading it does not load the menu's preset again.
+
 ## Build
 
 `make -C plugins/sweepr/nt` makes `build/sweepr.o` (the toolchain: [tapr's README](../../tapr/nt/README.md#build)),

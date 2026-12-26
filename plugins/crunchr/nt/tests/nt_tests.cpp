@@ -387,6 +387,6 @@ static void ui (const char* picture)
 
 int main (int argc, char** argv)
 {
-    return runTests ({{"crossover", crossover}, {"Level", levels}, {"the shared clipper", together}, {"Drive", drives}, {"CV inputs", cvInputs}, {"robust", robust}, {"ui", [&] { ui (argc > 1 ? argv[1] : nullptr); }}},
+    return runTests ({{"crossover", crossover}, {"Level", levels}, {"the shared clipper", together}, {"Drive", drives}, {"CV inputs", cvInputs}, {"robust", robust}, {"presets", presetMenu}, {"ui", [&] { ui (argc > 1 ? argv[1] : nullptr); }}},
                      sizeof (nt::CrunchrEngine), sizeof (CrunchrNt));
 }
