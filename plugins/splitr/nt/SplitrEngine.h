@@ -90,6 +90,8 @@ public:
             smooth[i] = 1.0 - a;
             modSmooth[i] = 1.0 - b;
         }
+        for (Seen& s : seen)
+            s = Seen {}; // (they hold the sample rate)
         reset ();
     }
     double sampleRate () const { return sr; }
@@ -159,45 +161,80 @@ public:
             const Target t = target (b);
             const float dg = (t.g - s.g) * per, dk = (t.k - s.k) * per, da = (t.amp - s.amp) * per;
             const Slope& shape = kSlopeTable[s.slope];
-            float fixed[kMaxSections];
-            for (int j = 0; j < shape.sections; ++j)
-                fixed[j] = 1.0f / shape.q[j];
-            for (int i = 0; i < m; ++i)
+            const bool still = dg == 0.0f && dk == 0.0f;
+            // the coefficients: once when the band stands still, else each sample from the ramped g and damping (a valid
+            // filter at every step)
+            float gs[kChunk], ks[kChunk];
+            const int steps = still ? 1 : m;
+            for (int i = 0; i < steps; ++i)
             {
-                // the coefficients each sample from the ramped g and damping: a valid filter at every step
-                s.g += dg;
-                s.k += dk;
-                s.amp += da;
-                float x[2];
+                gs[i] = s.g += dg;
+                ks[i] = s.k += dk;
+            }
+            for (int k = 0; k < channels; ++k)
+                for (int i = 0; i < m; ++i)
+                    bands[b][k][i] = in[k][i];
+            if (shape.onePole)
                 for (int k = 0; k < channels; ++k)
-                    x[k] = in[k][i];
-                if (shape.onePole)
                 {
-                    const float a = s.g / (1.0f + s.g);
-                    for (int k = 0; k < channels; ++k)
+                    float *y = bands[b][k], z = s.ch[k].one, a = 0.0f;
+                    for (int i = 0; i < m; ++i)
                     {
-                        float& z = s.ch[k].one;
-                        const float v = (x[k] - z) * a, lp = v + z;
+                        if (i < steps)
+                            a = gs[i] / (1.0f + gs[i]);
+                        const float v = (y[i] - z) * a, lp = v + z;
                         z = lp + v;
-                        x[k] = b == kHigh ? x[k] - lp : lp;
+                        y[i] = b == kHigh ? y[i] - lp : lp;
                     }
+                    s.ch[k].one = z;
                 }
-                for (int j = 0; j < shape.sections; ++j)
+            for (int j = 0; j < shape.sections; ++j)
+            {
+                SvfCoefs co[kChunk];
+                const float fixed = 1.0f / shape.q[j];
+                for (int i = 0; i < steps; ++i)
                 {
-                    SvfCoefs co;
-                    co.k = j == 0 ? s.k : fixed[j];
-                    co.a1 = 1.0f / (1.0f + s.g * (s.g + co.k));
-                    co.a2 = s.g * co.a1;
-                    co.a3 = s.g * co.a2;
-                    for (int k = 0; k < channels; ++k)
-                    {
-                        float lp;
-                        const float bp = s.ch[k].svf[j].tick (x[k], co, lp);
-                        x[k] = b == kHigh ? x[k] - co.k * bp - lp : lp;
-                    }
+                    co[i].k = j == 0 ? ks[i] : fixed;
+                    co[i].a1 = 1.0f / (1.0f + gs[i] * (gs[i] + co[i].k));
+                    co[i].a2 = gs[i] * co[i].a1;
+                    co[i].a3 = gs[i] * co[i].a2;
                 }
                 for (int k = 0; k < channels; ++k)
-                    bands[b][k][i] = x[k] * s.amp;
+                {
+                    float* y = bands[b][k];
+                    Svf f = s.ch[k].svf[j];
+                    auto run = [&] (auto&& coefs) {
+                        float lp;
+                        if (b == kHigh)
+                            for (int i = 0; i < m; ++i)
+                            {
+                                const SvfCoefs& c = coefs (i);
+                                const float bp = f.tick (y[i], c, lp);
+                                y[i] = y[i] - c.k * bp - lp;
+                            }
+                        else
+                            for (int i = 0; i < m; ++i)
+                            {
+                                f.tick (y[i], coefs (i), lp);
+                                y[i] = lp;
+                            }
+                    };
+                    const SvfCoefs one = co[0];
+                    if (still)
+                        run ([&] (int) -> const SvfCoefs& { return one; });
+                    else
+                        run ([&] (int i) -> const SvfCoefs& { return co[i]; });
+                    s.ch[k].svf[j] = f;
+                }
+            }
+            for (int k = 0; k < channels; ++k)
+            {
+                float amp = s.amp, *y = bands[b][k];
+                for (int i = 0; i < m; ++i)
+                {
+                    amp += da;
+                    y[i] *= amp;
+                }
             }
             s.g = t.g; // (no rounding left over)
             s.k = t.k;
@@ -210,8 +247,11 @@ public:
             }
         }
         out0 = out;
-        glide (outDb, outputDb, smooth[m]);
-        out = (float)dbToGain (outDb);
+        if (outDb != outputDb)
+        {
+            glide (outDb, outputDb, smooth[m]);
+            out = (float)dbToGain (outDb);
+        }
         if (!ok) // (a NaN or an overflow at the input: start again)
         {
             reset ();
@@ -271,6 +311,11 @@ private:
     {
         float g, k, amp;
     };
+    struct Seen
+    {
+        double oct = 1e9, logQ = 1e9, db = 1e9, q = 1.0, gain = 1.0;
+        float g = 0.0f;
+    };
     double signOf (int b) const { return b == kHigh && invertHigh ? -1.0 : 1.0; }
     static double clampQ (double log2Q) { return std::clamp (log2Q, -1.73696559416621, 4.0); }
     static void glide (double& x, double t, double k)
@@ -283,15 +328,26 @@ private:
     Target target (int b)
     {
         const Band& s = band[b];
-        const double hz = std::clamp (exp2d (s.logHz + s.modOct), 10.0, 0.45 * sr), db = std::min (s.db + s.modDb, 24.0);
+        Seen& was = seen[b];
+        const double oct = s.logHz + s.modOct, logQ = clampQ (s.logQ + s.modQ), db = std::min (s.db + s.modDb, 24.0);
         const Slope& shape = kSlopeTable[s.slope];
-        const double q = exp2d (clampQ (s.logQ + s.modQ)) / kButterworth;
-        hzNow[b] = (float)hz;
+        // (only what has changed is worked out)
+        if (oct != was.oct)
+        {
+            const double hz = std::clamp (exp2d (was.oct = oct), 10.0, 0.45 * sr);
+            hzNow[b] = (float)hz;
+            was.g = (float)tand (kPi * hz / sr);
+        }
+        if (logQ != was.logQ)
+            was.q = exp2d (was.logQ = logQ) / kButterworth;
+        if (db != was.db)
+            was.gain = dbToGain (was.db = db);
         dbNow[b] = (float)std::max (db, (double)kSilent);
-        return {(float)tand (kPi * hz / sr), shape.sections ? (float)(1.0 / (shape.q[0] * q)) : 1.0f, db <= kSilent ? 0.0f : (float)(dbToGain (db) * s.sign) * s.gate};
+        return {was.g, shape.sections ? (float)(1.0 / (shape.q[0] * was.q)) : 1.0f, db <= kSilent ? 0.0f : (float)(was.gain * s.sign) * s.gate};
     }
 
     Band band[kBands];
+    Seen seen[kBands];
     double sr = 48000.0, smooth[kChunk + 1] {}, modSmooth[kChunk + 1] {}, outDb = 0.0;
     float out = 1.0f, out0 = 1.0f;
     int lastChannels = 0;

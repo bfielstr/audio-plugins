@@ -33,7 +33,7 @@ static void maths ()
     for (double a = -3.0; a < 3.0; a += 0.0371)
         for (double b = -3.0; b < 3.0; b += 0.0433)
             c = std::max (c, std::fabs (nt::curveMean ((float)a, (float)b) - tape::curveAa ((float)a, (float)b)));
-    CHECK (c < 5e-7, "the curve: %g", c);
+    CHECK (c < 1e-6 /* (-120 dB: three terms, for speed) */, "the curve: %g", c);
     CHECK (std::fabs (nt::curveMean (1e5f, -1e5f)) < 1e-6 && nt::curveMean (1e5f, 1e5f) > 0.498f, "far out");
 }
 
@@ -252,6 +252,6 @@ static void ui (const char* picture)
 
 int main (int argc, char** argv)
 {
-    return runTests ({{"maths", maths}, {"same as the desktop", sameAsDesktop}, {"routing", routing}, {"robust", robust}, {"ui", [&] { ui (argc > 1 ? argv[1] : nullptr); }}},
+    return runTests ({{"maths", maths}, {"same as the desktop", sameAsDesktop}, {"routing", routing}, {"robust", robust}, {"presets", presetMenu}, {"ui", [&] { ui (argc > 1 ? argv[1] : nullptr); }}},
                      sizeof (nt::Engine), sizeof (TaprNt));
 }

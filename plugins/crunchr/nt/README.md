@@ -72,6 +72,16 @@ A slot can also go to **Low split**, **High split** or **Both splits** (1 octave
 setting, up to the control's top, and slots with the same destination add up. If another algorithm in the preset uses one
 of these inputs, set that slot to **Off**.
 
+## Presets
+
+The first page, **Presets**, has one setting: turn it to a name and press to load it.
+
+Default, Low Crunch, Mid Crunch, High Crunch, All Three Up, Square, Saturated Lows, Hot Tape, Parallel Crunch, Clean.
+
+A preset sets the sound and leaves the routing, the CV inputs and the levels in volts alone. The menu then
+shows the last one loaded in brackets. Change what you like and save the module's own preset: it keeps your changes, and
+loading it does not load the menu's preset again.
+
 ## Build
 
 `make -C plugins/crunchr/nt` makes `build/crunchr.o` (the toolchain: [tapr's README](../../tapr/nt/README.md#build)), and

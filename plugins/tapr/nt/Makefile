@@ -7,7 +7,7 @@ FLAGS := -std=c++20 -mcpu=cortex-m7 -mfpu=fpv5-d16 -mfloat-abi=hard -mthumb -fno
 	-fno-math-errno -fno-threadsafe-statics -fno-tree-loop-distribute-patterns -O2 -fPIC -Wall \
 	-I$(ROOT)/third_party/distingnt/include -I$(ROOT)/plugins
 
-build/tapr.o: TaprNt.cpp NtEngine.h NtMath.h ../src/core/CutShape.h $(ROOT)/plugins/sweepr/src/core/TapeShape.h
+build/tapr.o: TaprNt.cpp NtEngine.h NtMath.h NtPresets.h ../src/core/CutShape.h $(ROOT)/plugins/sweepr/src/core/TapeShape.h
 	mkdir -p build
 	$(CXX) $(FLAGS) -c -o $@ $<
 

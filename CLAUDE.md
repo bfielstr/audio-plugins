@@ -2,7 +2,7 @@
 
 9 VST3 plug-ins in `plugins/<name>/` (`src/core` DSP without any framework, `src/plugin` VST3,
 `src/ui` VSTGUI, `tests`, `presets`), shared code in `shared/pluginkit`, CMake helpers in
-`cmake/PluginKit.cmake`. `plugins/splitr` and `plugins/crunchr` have no VST3 plug-in, only `nt/`
+`cmake/PluginKit.cmake`. `plugins/splitr`, `plugins/crunchr`, `plugins/voidr` and `plugins/lfr` have no VST3 plug-in, only `nt/`
 (disting NT); sweepr and tapr have an `nt/` too. The VST3 SDK lives in `external/vst3sdk` (fetched on the first configure; in a
 second worktree, symlink `external` to the main checkout's and never commit the link).
 

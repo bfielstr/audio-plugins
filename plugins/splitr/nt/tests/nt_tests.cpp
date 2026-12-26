@@ -520,6 +520,6 @@ static void ui (const char* picture)
 
 int main (int argc, char** argv)
 {
-    return runTests ({{"filters", filters}, {"side by side", parallel}, {"CV inputs", cvInputs}, {"LFOs", lfos}, {"robust", robust}, {"ui", [&] { ui (argc > 1 ? argv[1] : nullptr); }}},
+    return runTests ({{"filters", filters}, {"side by side", parallel}, {"CV inputs", cvInputs}, {"LFOs", lfos}, {"robust", robust}, {"presets", presetMenu}, {"ui", [&] { ui (argc > 1 ? argv[1] : nullptr); }}},
                      sizeof (nt::SplitrEngine), sizeof (SplitrNt));
 }

@@ -24,10 +24,10 @@ namespace tape = sweepr::tape;
 
 // ---- the curve
 
-// sin (x) / x from x^2, |x| <= pi / 2 (to 4e-8)
+// sin (x) / x from x^2, |x| <= pi / 2 (to 9e-7, -121 dB: the least greatest error three terms can have)
 inline float sinc2 (float x2)
 {
-    return 1.0f + x2 * (-1.6666667e-1f + x2 * (8.3333333e-3f + x2 * (-1.9841270e-4f + x2 * (2.7557319e-6f + x2 * -2.5052108e-8f))));
+    return 1.0f + x2 * (-1.666594355e-1f + x2 * (8.315430876e-3f + x2 * -1.857542322e-4f));
 }
 
 // The sine clipper's mean between the last input and this one.
@@ -35,7 +35,7 @@ __attribute__ ((always_inline)) inline float curveMean (float x, float last)
 {
     constexpr float L = (float)tape::kClip, inv = (float)(1.0 / tape::kClip), edge = 1.5707963f;
     const float u = x * inv, v = last * inv;
-    const float lo = u < v ? u : v, hi = u < v ? v : u;
+    const float lo = minf (u, v), hi = maxf (u, v);
     if (lo >= edge)
         return L;
     if (hi <= -edge)
@@ -46,7 +46,7 @@ __attribute__ ((always_inline)) inline float curveMean (float x, float last)
         return L * m * sinc2 (m * m) * sinc2 (h * h);
     }
     // part on the sine, part on a flat top
-    const float a = lo > -edge ? lo : -edge, b = hi < edge ? hi : edge;
+    const float a = maxf (lo, -edge), b = minf (hi, edge);
     const float m = 0.5f * (a + b), h = 0.5f * (b - a);
     const float area = (b - a) * m * sinc2 (m * m) * sinc2 (h * h) + (hi - b) - (a - lo);
     return L * area / (hi - lo);
@@ -100,61 +100,71 @@ struct HalfbandTaps
             odd[j] = (float)(odd[j] / sum);
         centre = (float)(0.5 / sum);
     }
+    // the taps are the same from both ends: one multiplication for two samples
     inline float dot (const float* w) const
     {
-        const float* t = odd;
-        float a = 0.0f, b = 0.0f;
+        const float *t = odd, *e = w + len - 1;
+        const int n = len / 2;
+        float a = 0.0f, b = 0.0f, c = 0.0f;
         int j = 0;
-        for (; j + 8 <= len; j += 8, t += 8, w += 8)
+        for (; j + 3 <= n; j += 3, t += 3, w += 3, e -= 3)
         {
-            a += t[0] * w[0];
-            b += t[1] * w[1];
-            a += t[2] * w[2];
-            b += t[3] * w[3];
-            a += t[4] * w[4];
-            b += t[5] * w[5];
-            a += t[6] * w[6];
-            b += t[7] * w[7];
+            a += t[0] * (w[0] + e[0]);
+            b += t[1] * (w[1] + e[-1]);
+            c += t[2] * (w[2] + e[-2]);
         }
-        for (; j < len; ++j)
-            a += *t++ * *w++;
-        return a + b;
+        for (; j < n; ++j)
+            a += *t++ * (*w++ + *e--);
+        return a + b + c;
     }
 };
 
-template <int kMax>
+// kMax taps, at most kBlock samples (at the lower rate) a call
+template <int kMax, int kBlock>
 struct Halfband
 {
-    float upHist[2 * kMax], oddHist[2 * kMax], evenHist[2 * kMax];
+    // the last samples of the call before, then this one's
+    float upHist[kMax + kBlock], oddHist[kMax + kBlock], evenHist[kMax / 2 + kBlock];
     float lastOdd;
-    int upPos, downPos;
 
     void reset () { *this = Halfband {}; }
     void up (const HalfbandTaps& t, const float* in, float* out, int n)
     {
-        const int len = t.len;
+        const int old = t.len - 1;
+        float* const x = upHist + old;
+        for (int i = 0; i < n; ++i)
+            x[i] = 2.0f * in[i];
+        const float centre = t.centre;
+        const float *w = upHist, *mid = x - t.half;
         for (int i = 0; i < n; ++i)
         {
-            upHist[upPos] = upHist[upPos + len] = 2.0f * in[i];
-            if (++upPos >= len)
-                upPos = 0;
-            const float* w = upHist + upPos;
-            out[2 * i] = t.centre * w[len - 1 - t.half];
-            out[2 * i + 1] = t.dot (w);
+            out[2 * i] = centre * mid[i];
+            out[2 * i + 1] = t.dot (w + i);
         }
+        keep (upHist, n, old);
     }
     void down (const HalfbandTaps& t, const float* in, float* out, int n)
     {
-        const int len = t.len;
+        const int old = t.len - 1;
+        float *const odd = oddHist + old, *const even = evenHist + t.half;
+        odd[0] = lastOdd;
+        for (int i = 0; i < n - 1; ++i)
+            odd[i + 1] = in[2 * i + 1];
+        lastOdd = in[2 * n - 1];
         for (int i = 0; i < n; ++i)
-        {
-            oddHist[downPos] = oddHist[downPos + len] = lastOdd;
-            evenHist[downPos] = evenHist[downPos + len] = in[2 * i];
-            if (++downPos >= len)
-                downPos = 0;
-            out[i] = t.centre * evenHist[downPos + len - 1 - t.half] + t.dot (oddHist + downPos);
-            lastOdd = in[2 * i + 1];
-        }
+            even[i] = in[2 * i];
+        const float centre = t.centre;
+        for (int i = 0; i < n; ++i)
+            out[i] = centre * evenHist[i] + t.dot (oddHist + i);
+        keep (oddHist, n, old);
+        keep (evenHist, n, t.half);
+    }
+
+private:
+    static void keep (float* x, int from, int count)
+    {
+        for (int i = 0; i < count; ++i)
+            x[i] = x[from + i];
     }
 };
 
@@ -217,7 +227,7 @@ inline tape::Shelf shelfAt (double speed)
 
 inline float softClip (float x)
 {
-    const float a = x < 0.0f ? -x : x;
+    const float a = absf (x);
     if (a <= 0.5f)
         return x;
     const float s = x < 0.0f ? -1.0f : 1.0f;
@@ -376,18 +386,23 @@ public:
             s.os1.down (taps1, mid, w, m);
             if (tapeOn)
             {
-                float amt = tape0;
+                float amt = tape0, dc = s.dc;
+                const float high = shelfHigh, middle = shelfMid, dcGain = dcG;
+                const SvfCoefs co = shelfC;
+                Svf shelf = s.shelf;
                 for (int i = 0; i < m; ++i)
                 {
                     amt += dTape;
                     const float in = w[i];
-                    const float v = (in - s.dc) * dcG, y = v + s.dc; // the DC blocker's low-pass
-                    s.dc = y + v;
+                    const float v = (in - dc) * dcGain, y = v + dc; // the DC blocker's low-pass
+                    dc = y + v;
                     float lp;
-                    const float f = in - y, bp = s.shelf.tick (f, shelfC, lp);
-                    const float shelved = shelfHigh * (f - shelfC.k * bp - lp) + shelfMid * bp + lp;
+                    const float f = in - y, bp = shelf.tick (f, co, lp);
+                    const float shelved = high * (f - co.k * bp - lp) + middle * bp + lp;
                     w[i] = in + (shelved - in) * amt;
                 }
+                s.dc = dc;
+                s.shelf = shelf;
             }
             if (cutOn && c.cutPost)
                 bells (s, w, m, cut0, dCut);
@@ -424,8 +439,8 @@ private:
     static constexpr int kLen2 = 16, kDry = 128, kDryMask = kDry - 1;
     struct Channel
     {
-        Halfband<HalfbandTaps::kMaxLen> os1;
-        Halfband<kLen2> os2;
+        Halfband<HalfbandTaps::kMaxLen, kChunk> os1;
+        Halfband<kLen2, 2 * kChunk> os2;
         float dry[kDry];
         Svf shelf, cutF[cut::kBands];
         float dc, lastZ;
@@ -475,26 +490,43 @@ private:
     }
     void bells (Channel& s, float* x, int m, float amt, float dAmt)
     {
-        for (int i = 0; i < m; ++i)
+        const bool whole = amt == 1.0f && dAmt == 0.0f;
+        float in[kChunk];
+        for (int i = 0; i < m && !whole; ++i)
+            in[i] = x[i];
+        for (int b = 0; b < cut::kBands; ++b)
+        {
+            if (cutC[b].m1 == 0.0f) // (0 dB)
+            {
+                s.cutF[b] = {};
+                continue;
+            }
+            const SvfCoefs co = cutC[b];
+            Svf f = s.cutF[b];
+            float lp;
+            for (int i = 0; i < m; ++i)
+                x[i] += co.m1 * f.tick (x[i], co, lp);
+            s.cutF[b] = f;
+        }
+        for (int i = 0; i < m && !whole; ++i)
         {
             amt += dAmt;
-            float y = x[i], lp;
-            for (int b = 0; b < cut::kBands; ++b)
-                y += cutC[b].m1 * s.cutF[b].tick (y, cutC[b], lp);
-            x[i] += (y - x[i]) * amt;
+            x[i] = in[i] + (x[i] - in[i]) * amt;
         }
-    }
-    inline void level (float a, float amount)
-    {
-        env += (a - env) * (a > env ? atk : rel);
-        levelNow = 1.0f / (1.0f + amount * env);
     }
     template <int N, bool kLevelPost>
     void tapeLoop (float (*up)[4 * kChunk], int m, float amt, float dAmt, float g, float dG, float cmp, float dCmp)
     {
         constexpr float bias = (float)tape::kBias, rest = (float)tape::kBias; // (sin (x) = x to 1e-9 here)
-        auto mag = [] (float v) { return v < 0.0f ? -v : v; };
-        float pk = peak;
+        // (all of it in locals: the compiler can not know that up is not a part of this)
+        const float attack = atk, release = rel;
+        float pk = peak, follow = env, now = levelNow, last[N];
+        for (int k = 0; k < N; ++k)
+            last[k] = ch[k].lastZ;
+        auto level = [&] (float a) {
+            follow += (a - follow) * (a > follow ? attack : release);
+            now = 1.0f / (1.0f + cmp * follow);
+        };
         for (int i = 0; i < m; ++i)
         {
             amt += dAmt;
@@ -506,35 +538,39 @@ private:
                 for (int k = 0; k < N; ++k)
                 {
                     z[k] = g * up[k][j];
-                    a = std::max (a, mag (z[k]));
+                    a = maxf (a, absf (z[k]));
                 }
                 if (!kLevelPost)
                 {
-                    level (a, cmp);
-                    a *= levelNow;
+                    level (a);
+                    a *= now;
                     for (int k = 0; k < N; ++k)
-                        z[k] *= levelNow;
+                        z[k] *= now;
                 }
-                pk = std::max (pk, a);
+                pk = maxf (pk, a);
                 a = 0.0f;
                 for (int k = 0; k < N; ++k)
                 {
                     const float zb = z[k] + bias;
-                    y[k] = curveMean (zb, ch[k].lastZ) - rest;
-                    ch[k].lastZ = zb;
-                    a = std::max (a, mag (y[k]));
+                    y[k] = curveMean (zb, last[k]) - rest;
+                    last[k] = zb;
+                    a = maxf (a, absf (y[k]));
                 }
                 if (kLevelPost)
                 {
-                    level (a, cmp);
+                    level (a);
                     for (int k = 0; k < N; ++k)
-                        y[k] *= levelNow;
+                        y[k] *= now;
                 }
                 for (int k = 0; k < N; ++k)
                     up[k][j] += (y[k] - up[k][j]) * amt;
             }
         }
         peak = pk;
+        env = follow;
+        levelNow = now;
+        for (int k = 0; k < N; ++k)
+            ch[k].lastZ = last[k];
     }
 
     double sr = 48000.0;

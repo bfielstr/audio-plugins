@@ -19,15 +19,16 @@ using namespace tapr::nt;
 constexpr int kBands = 2;
 
 // ---- a bell (bell::prototype): from the frequency, the poles' Q of a boost and the gain
-inline Bell bellFor (double hz, double poleQ, double gainDb, double narrowest, double sr)
+inline Bell bellFor (double hz, double poleQ, double gainDb, double gain, double narrowest, double sr)
 {
     double s, c;
     const double half = kPi * hz / sr;
     sinCos (half, s, c);
     const double damp = half / (s * c) / poleQ;
     const double poles = gainDb >= 0.0 ? damp : damp * std::max (-gainDb, narrowest) / bell::kCutWidth;
-    return {s / c, poles, poles * dbToGain (gainDb)};
+    return {s / c, poles, poles * gain};
 }
+inline Bell bellFor (double hz, double poleQ, double gainDb, double narrowest, double sr) { return bellFor (hz, poleQ, gainDb, dbToGain (gainDb), narrowest, sr); }
 // the Q knob's position (0 .. 1) as the poles' Q, log2
 inline double log2PoleQ (double knob)
 {
@@ -72,6 +73,8 @@ public:
         double left = 1.0;
         for (int i = 0; i <= kChunk; ++i, left *= keep)
             modSmooth[i] = 1.0 - left;
+        lowestQ = log2PoleQ (0.0);
+        highestQ = log2PoleQ (1.0);
         reset ();
     }
     double sampleRate () const { return tape.sampleRate (); }
@@ -132,20 +135,35 @@ public:
 
             const float dg = (float)((now[b].g - s.g) * per), dk = (float)((now[b].poleDamp - s.k) * per);
             const float dm = (float)((now[b].zeroDamp - now[b].poleDamp - s.m1) * per);
+            if (s.m1 == 0.0f && dm == 0.0f) // (0 dB: nothing to do)
+            {
+                s.g = (float)now[b].g;
+                s.k = (float)now[b].poleDamp;
+                s.svf[0] = s.svf[1] = {};
+                continue;
+            }
+            float g = s.g, damp = s.k, m1 = s.m1;
+            Svf left = s.svf[0], right = s.svf[1];
             for (int i = 0; i < m; ++i)
             {
                 // the coefficients each sample from the ramped g and damping: a valid filter at every step
-                s.g += dg;
-                s.k += dk;
-                s.m1 += dm;
+                g += dg;
+                damp += dk;
+                m1 += dm;
                 SvfCoefs co;
-                co.a1 = 1.0f / (1.0f + s.g * (s.g + s.k));
-                co.a2 = s.g * co.a1;
-                co.a3 = s.g * co.a2;
+                co.a1 = 1.0f / (1.0f + g * (g + damp));
+                co.a2 = g * co.a1;
+                co.a3 = g * co.a2;
                 float lp;
-                for (int k = 0; k < channels; ++k)
-                    x[k][i] += s.m1 * s.svf[k].tick (x[k][i], co, lp);
+                x[0][i] += m1 * left.tick (x[0][i], co, lp);
+                if (channels == 2)
+                    x[1][i] += m1 * right.tick (x[1][i], co, lp);
             }
+            s.g = g;
+            s.k = damp;
+            s.m1 = m1;
+            s.svf[0] = left;
+            s.svf[1] = right;
         }
 
         bool ok = true;
@@ -192,14 +210,19 @@ private:
         // A cut narrows without end towards 0 dB, so a gain swept through 0 would ring as it passes. While the LFO
         // or a CV moves the gain, a cut is never narrower than the boost it turns into (the same at -2.4 dB and deeper).
         const bool moving = c[b].lfoOn && c[b].gainDepth != 0.0f;
-        const double q = s.modQ != 0.0 ? std::clamp (s.logQ + s.modQ, log2PoleQ (0.0), log2PoleQ (1.0)) : s.logQ;
-        now[b] = bellFor (hz, exp2d (q), db, moving ? bell::kCutWidth : 0.01 + (bell::kCutWidth - 0.01) * s.cvGain, sr);
+        const double q = s.modQ != 0.0 ? std::clamp (s.logQ + s.modQ, lowestQ, highestQ) : s.logQ;
+        if (q != qSeen[b])
+            qAt[b] = exp2d (qSeen[b] = q);
+        if (db != dbSeen[b])
+            gainAt[b] = dbToGain (dbSeen[b] = db);
+        now[b] = bellFor (hz, qAt[b], db, gainAt[b], moving ? bell::kCutWidth : 0.01 + (bell::kCutWidth - 0.01) * s.cvGain, sr);
         hzNow[b] = (float)hz;
         dbNow[b] = (float)db;
     }
 
     Band band[kBands];
-    double modSmooth[kChunk + 1] {};
+    double modSmooth[kChunk + 1] {}, lowestQ = 0.0, highestQ = 0.0;
+    double qSeen[kBands] = {1e9, 1e9}, qAt[kBands] {}, dbSeen[kBands] = {1e9, 1e9}, gainAt[kBands] {}; // (what was worked out last)
     int lastChannels = 0;
 };
 

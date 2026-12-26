@@ -245,6 +245,7 @@ static void cvInputs ()
     }
     // the tape's, held to their ranges, and back
     Slot t;
+    t.set (kDrive, 750);
     t.set ((int)kCv + kCvTo, kToTape);
     settled (t, 5, -2.0f);
     CHECK (std::fabs (t.engine ().tape.c.drive - 0.35f) < 1e-5f, "Drive %g", t.engine ().tape.c.drive);
@@ -374,6 +375,69 @@ static void clocks ()
     CHECK (std::fabs (beats (t) - 1.5) < 1e-6, "%g beats", beats (t));
 }
 
+// LFO speed: both bands' LFOs by the same factor; synced ones by whole octaves, so in time
+static void lfoSpeed ()
+{
+    auto path = [] (const Values& values, int band, int steps) {
+        Slot s;
+        for (auto [p, v] : values)
+            s.set (p, v);
+        std::vector<float> bus (64 * 32);
+        std::vector<double> hz;
+        for (int i = 0; i < steps; ++i)
+        {
+            s.f->step (s.a, bus.data (), 8);
+            hz.push_back (s.engine ().hzNow[band]);
+        }
+        return hz;
+    };
+    for (int band = 0; band < 2; ++band)
+    {
+        const double middle = band ? 320.0 : 128.0;
+        double rate[3];
+        for (int k = 0; k < 3; ++k)
+        {
+            const auto hz = path ({{kLfoSpeed, 100 * (k - 1)}}, band, 30000); // 20 s
+            int first = -1, last = 0, n = 0;
+            for (int i = 1; i < (int)hz.size (); ++i)
+                if (hz[(size_t)i - 1] < middle && hz[(size_t)i] >= middle)
+                {
+                    first = first < 0 ? i : first;
+                    last = i;
+                    ++n;
+                }
+            rate[k] = (n - 1) * 1500.0 / (last - first);
+        }
+        std::printf ("    band %c at x0.5, x1, x2: %.3f, %.3f, %.3f Hz\n", 'A' + band, rate[0], rate[1], rate[2]);
+        CHECK (std::fabs (rate[1] / rate[0] - 2.0) < 0.02 && std::fabs (rate[2] / rate[1] - 2.0) < 0.02 && std::fabs (rate[1] - (band ? 0.81 : 0.77)) < 0.01, "band %d", band);
+        const int d = (band ? B : A) + kDivision;
+        const Values sync = {{A + kSync, 1}, {B + kSync, 1}};
+        auto with = [&] (std::pair<int, int> x, std::pair<int, int> y) { Values v = sync; v.push_back (x); v.push_back (y); return path (v, band, 6000); };
+        CHECK (with ({d, 8}, {kLfoSpeed, 130}) == with ({d, 5}, {kLfoSpeed, 0}) && with ({d, 8}, {kLfoSpeed, 40}) == with ({d, 8}, {kLfoSpeed, 0}), "synced, band %d", band);
+    }
+    // Random: it wanders, and slowly
+    int preset = 0;
+    while (std::string (kPresets[preset].name) != "Random")
+        ++preset;
+    Values random;
+    for (const auto& e : kPresets[preset].set)
+        if (e.p)
+            random.emplace_back (e.p, e.v);
+    for (int band = 0; band < 2; ++band)
+    {
+        const auto hz = path (random, band, 45000);
+        double lo = 1e9, hi = 0.0, fastest = 0.0;
+        for (size_t i = 0; i < hz.size (); ++i)
+        {
+            lo = std::min (lo, hz[i]);
+            hi = std::max (hi, hz[i]);
+            if (i >= 600) // (past the glide from where it starts)
+                fastest = std::max (fastest, std::fabs (std::log2 (hz[i] / hz[i - 150])));
+        }
+        std::printf ("    Random, band %c: over %.1f octaves, at most %.2f in a tenth of a second\n", 'A' + band, std::log2 (hi / lo), fastest);
+        CHECK (std::log2 (hi / lo) > 2.5 && fastest < 0.25, "band %d", band);
+    }
+}
 static void triggers ()
 {
     // A's sweep in octaves from its setting, block by block, with triggers (10 ms, 5 V) into input 3
@@ -560,7 +624,12 @@ static void ui (const char* picture)
         d.controls = button;
         s.f->customUi (s.a, d);
     };
-    CHECK (potParam (*(Plugin*)s.a, 2) == A + kGain, "opens on band A");
+    auto pots = [&] (int l, int c, int r) { return potParam (*(Plugin*)s.a, 0) == l && potParam (*(Plugin*)s.a, 1) == c && potParam (*(Plugin*)s.a, 2) == r; };
+    CHECK (pots (A + kFreq, kLfoSpeed, B + kFreq), "opens on both bands");
+    CHECK (s.a->v[kDrive] == 1000 && s.a->v[kSpeed] == 1000 && s.a->v[kComp] == 200, "the tape's defaults");
+    CHECK (text (kLfoSpeed, 0) == "x1.00" && text (kLfoSpeed, 100) == "x2.00" && text (kLfoSpeed, 400) == "x16.0" && text (kLfoSpeed, -400) == "x0.06", "%s", b);
+    press (kNT_potButtonL);
+    CHECK (pots (A + kFreq, A + kQ, A + kGain), "band A");
     press (kNT_potButtonL);
     CHECK (potParam (*(Plugin*)s.a, 1) == A + kDepth && potParam (*(Plugin*)s.a, 2) == A + kGainDepth, "A's LFO");
     s.set (A + kSync, 1);
@@ -573,7 +642,11 @@ static void ui (const char* picture)
     s.set (kLink, 1);
     CHECK (potParam (*(Plugin*)s.a, 0) == A + kRate && potParam (*(Plugin*)s.a, 1) == B + kDepth, "linked: A's rate, B's depths");
     press (kNT_potButtonR);
-    CHECK (potParam (*(Plugin*)s.a, 0) == kDrive && gSetups == 4, "the tape");
+    CHECK (pots (A + kFreq, kLfoSpeed, B + kFreq), "both bands again");
+    press (kNT_potButtonR);
+    CHECK (pots (kDrive, kSpeed, kComp) && gSetups == 6, "the tape");
+    press (kNT_potButtonR);
+    CHECK (pots (A + kFreq, kLfoSpeed, B + kFreq), "and back");
 
     std::vector<float> yl, yr;
     const auto l = music (0.05, 4.0, 48000.0, 1);
@@ -595,6 +668,6 @@ static void ui (const char* picture)
 
 int main (int argc, char** argv)
 {
-    return runTests ({{"maths", maths}, {"same as the desktop", sameAsDesktop}, {"gain depth", gainDepth}, {"CV inputs", cvInputs}, {"clocks", clocks}, {"trigger", triggers}, {"robust", robust}, {"ui", [&] { ui (argc > 1 ? argv[1] : nullptr); }}},
+    return runTests ({{"maths", maths}, {"same as the desktop", sameAsDesktop}, {"gain depth", gainDepth}, {"CV inputs", cvInputs}, {"clocks", clocks}, {"LFO speed", lfoSpeed}, {"trigger", triggers}, {"robust", robust}, {"presets", presetMenu}, {"ui", [&] { ui (argc > 1 ? argv[1] : nullptr); }}},
                      sizeof (nt::SweeprEngine), sizeof (SweeprNt));
 }

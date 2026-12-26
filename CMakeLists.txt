@@ -41,7 +41,7 @@ endif()
 add_subdirectory(shared)
 
 # Every plug-in, in the order they are added.
-set(PK_ALL_PLUGINS smemplr multidyn smacheratr widr gentlr probr sweepr tapr sunder splitr crunchr)
+set(PK_ALL_PLUGINS smemplr multidyn smacheratr widr gentlr probr sweepr tapr sunder splitr crunchr voidr lfr)
 
 # -DPK_ONLY_PLUGINS="tapr;sunder" builds and tests only those plug-ins (pull request CI uses it for the
 # plug-ins a change touches); empty (the default) builds all of them. The plug-ins a selected one links

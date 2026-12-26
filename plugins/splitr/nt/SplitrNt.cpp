@@ -1,6 +1,8 @@
 // splitr, a disting NT plug-in (the C++ API of github.com/expertsleepersltd/distingNT_API). See README.md.
 #include "SplitrEngine.h"
 
+#include "tapr/nt/NtPresets.h"
+
 #include <distingnt/api.h>
 
 #include <new>
@@ -63,7 +65,8 @@ enum
     kClockIn,
     kResetIn,
     kCv, // kCvSlots of kCvFields
-    kNumParams = kCv + 24
+    kPreset = kCv + 24,
+    kNumParams
 };
 enum
 {
@@ -73,7 +76,7 @@ enum
     kCvFields,
     kCvSlots = 8
 };
-static_assert (kNumParams == kCv + kCvSlots * kCvFields, "all the slots");
+static_assert (kPreset == kCv + kCvSlots * kCvFields, "all the slots");
 
 const char* const kOffOn[] = {"Off", "On", nullptr};
 const char* const kSlopeNames[] = {"6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct", "36 dB/oct", "48 dB/oct", nullptr};
@@ -115,6 +118,24 @@ double log2QAt (int v) { return nt::log2d (nt::kQMin) + nt::kQOctaves * v / kSte
     P (n " to", 0, kNumTo - 1, to, kNT_unitEnum, kNT_scalingNone, kTo)      \
     P (n " depth", -100, 100, 100, kNT_unitPercent, kNT_scalingNone, nullptr)
 
+// What the Preset menu loads (its number is not saved, so the list can change). Routing, the CV inputs, the clock and the
+// levels a patch is set up for are left alone.
+const tapr::nt::Preset kPresets[] = {
+    {"Default", {}},
+    {"Steep and Wide", {{(int)kHP + kFreq, 1039}, {(int)kHP + kQ, 216}, {(int)kHP + kSlope, 5}, {(int)kLP + kFreq, 346}, {(int)kLP + kQ, 216}, {(int)kLP + kSlope, 5}}},
+    {"Two Peaks", {{(int)kHP + kFreq, 736}, {(int)kHP + kQ, 700}, {(int)kLP + kFreq, 476}, {(int)kLP + kQ, 700}, {kOutput, -60}}},
+    {"Notch", {{(int)kHP + kFreq, 650}, {(int)kHP + kQ, 216}, {(int)kHP + kSlope, 1}, {(int)kLP + kFreq, 650}, {(int)kLP + kQ, 216}, {(int)kLP + kSlope, 1}}},
+    {"Notch Filled In", {{(int)kHP + kFreq, 650}, {(int)kHP + kQ, 216}, {(int)kHP + kSlope, 1}, {(int)kLP + kFreq, 650}, {(int)kLP + kQ, 216}, {(int)kLP + kSlope, 1}, {kInvert, 1}}},
+    {"Low Pass Only", {{(int)kHP + kVolume, -600}, {(int)kLP + kFreq, 564}, {(int)kLP + kQ, 600}}},
+    {"High Pass Only", {{(int)kHP + kQ, 600}, {(int)kLP + kVolume, -600}}},
+    {"LFO: Both Sweep", {{(int)kHP + kLfo, 1}, {(int)kLP + kLfo, 1}}},
+    {"LFO: Trade Places", {{(int)kHP + kLfo, 1}, {(int)kHP + kDepth, 0}, {(int)kHP + kVolumeDepth, 180}, {(int)kHP + kRate, 639}, {(int)kLP + kLfo, 1}, {(int)kLP + kDepth, 0}, {(int)kLP + kVolumeDepth, 180}, {(int)kLP + kPhase, 180}, {kLink, 1}, {kOutput, -60}}},
+    {"LFO: In Time (clock)", {{(int)kHP + kLfo, 1}, {(int)kHP + kSync, 1}, {(int)kLP + kLfo, 1}, {(int)kLP + kSync, 1}, {(int)kLP + kDivision, 11}}},
+    {"LFO: Zap (trigger)", {{(int)kHP + kLfo, 1}, {(int)kHP + kDepth, 300}, {(int)kHP + kRate, 688}, {(int)kLP + kLfo, 1}, {(int)kLP + kDepth, 300}, {(int)kLP + kQ, 600}, {(int)kLP + kRate, 688}, {kTrigMode, 2}}},
+};
+constexpr int kNumPresets = ARRAY_SIZE (kPresets);
+constexpr bool presetCovers (int p) { return (p >= kHP && p < kLevel) || p == kTrigMode; }
+
 const _NT_parameter kParameters[] = {
     NT_PARAMETER_AUDIO_INPUT ("Left input", 1, 1)
     NT_PARAMETER_AUDIO_INPUT ("Right input", 0, 2)
@@ -147,6 +168,7 @@ const _NT_parameter kParameters[] = {
     CV_SLOT ("CV 6", 10, 5)
     CV_SLOT ("CV 7", 11, 6)
     CV_SLOT ("CV 8", 12, 8)
+    PRESET_PARAMETER (kNumPresets)
 };
 static_assert (ARRAY_SIZE (kParameters) == kNumParams, "one definition for each index");
 
@@ -161,8 +183,9 @@ const uint8_t kPageOutput[] = {kOutput, kSoftClip, kHardClip, kLevel};
 #define CV_ROW(i) kCv + 3 * i, kCv + 3 * i + 1, kCv + 3 * i + 2
 const uint8_t kPageCv[] = {CV_ROW (0), CV_ROW (1), CV_ROW (2), CV_ROW (3), CV_ROW (4), CV_ROW (5), CV_ROW (6), CV_ROW (7)};
 const uint8_t kPageRouting[] = {kInL, kInR, kOutL, kOutLMode, kOutR, kOutRMode, kHighOutL, kHighOutLMode, kHighOutR, kHighOutRMode, kLowOutL, kLowOutLMode, kLowOutR, kLowOutRMode};
+const uint8_t kPagePreset[] = {kPreset};
 #define PAGE(n, p) {.name = n, .numParams = ARRAY_SIZE (p), .group = 0, .unused = {}, .params = p},
-const _NT_parameterPage kPages[] = {PAGE ("High pass", kPageHigh) PAGE ("HP LFO", kPageHighLfo) PAGE ("Low pass", kPageLow) PAGE ("LP LFO", kPageLowLfo) PAGE ("Output", kPageOutput) PAGE ("Trigger", kPageTrigger) PAGE ("Clock", kPageClock) PAGE ("CV", kPageCv) PAGE ("Routing", kPageRouting)};
+const _NT_parameterPage kPages[] = {PAGE ("Presets", kPagePreset) PAGE ("High pass", kPageHigh) PAGE ("HP LFO", kPageHighLfo) PAGE ("Low pass", kPageLow) PAGE ("LP LFO", kPageLowLfo) PAGE ("Output", kPageOutput) PAGE ("Trigger", kPageTrigger) PAGE ("Clock", kPageClock) PAGE ("CV", kPageCv) PAGE ("Routing", kPageRouting)};
 const _NT_parameterPages kParameterPages = {.numPages = ARRAY_SIZE (kPages), .pages = kPages};
 
 struct SplitrNt : _NT_algorithm
@@ -172,6 +195,7 @@ struct SplitrNt : _NT_algorithm
     float level = 5.0f, invLevel = 0.2f; // volts at 0 dBFS
     nt::LfoInputs lfoInputs;
     uint8_t bank = 0;
+    tapr::nt::PresetMenu presets;
 };
 using Plugin = SplitrNt; // (for the tests and the simulation)
 
@@ -263,6 +287,7 @@ void parameterChanged (_NT_algorithm* base, int p)
             self->level = v * 0.1f;
             self->invLevel = 1.0f / self->level;
             break;
+        case kPreset: self->presets.choose (v, kNumPresets); break;
         default: break;
     }
 }
@@ -299,6 +324,7 @@ void step (_NT_algorithm* base, float* busFrames, int numFramesBy4)
     constexpr int kChunk = nt::SplitrEngine::kChunk;
     if (engine.sampleRate () != (double)NT_globals.sampleRate)
         engine.prepare (NT_globals.sampleRate);
+    self->presets.step (self, kParameters, kNumParams, kPreset, kPresets, presetCovers);
 
     const int n = numFramesBy4 * 4;
     auto bus = [&] (int p) -> float* { return self->v[p] > 0 ? busFrames + (self->v[p] - 1) * n : nullptr; };
@@ -361,8 +387,10 @@ int withUnit (char* buff, int len, const char* unit)
 }
 
 _NT_DRAM_SECTION
-int parameterString (_NT_algorithm*, int p, int v, char* buff)
+int parameterString (_NT_algorithm* base, int p, int v, char* buff)
 {
+    if (p == kPreset)
+        return ((SplitrNt*)base)->presets.text (buff, v, kPresets, kNumPresets);
     if (p < kHP || p >= kLink)
         return 0;
     switch ((p - kHP) % kBandFields)

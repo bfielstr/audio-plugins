@@ -1,6 +1,8 @@
 // crunchr, a disting NT plug-in (the C++ API of github.com/expertsleepersltd/distingNT_API). See README.md.
 #include "CrunchrEngine.h"
 
+#include "tapr/nt/NtPresets.h"
+
 #include <distingnt/api.h>
 
 #include <new>
@@ -35,7 +37,8 @@ enum
     kOutput,
     kFullScale,
     kCv, // kCvSlots of kCvFields
-    kNumParams = kCv + 24
+    kPreset = kCv + 24,
+    kNumParams
 };
 constexpr int kAll = nt::kBands, kBoth = nt::kSplits; // (after each one's own destination)
 enum
@@ -46,7 +49,7 @@ enum
     kCvFields,
     kCvSlots = 8
 };
-static_assert (kNumParams == kCv + kCvSlots * kCvFields, "all the slots");
+static_assert (kPreset == kCv + kCvSlots * kCvFields, "all the slots");
 constexpr int band (int b, int field) { return kBand + b * kBandFields + field; }
 
 // Where a CV goes, and what a volt of it adds at a Depth of 100 % (saved in presets: only ever append).
@@ -75,6 +78,23 @@ double log2HzAt (int v) { return nt::log2d (nt::kFreqMin) + nt::kFreqOctaves * v
     P (n " to", 0, kNumTo - 1, to, kNT_unitEnum, kNT_scalingNone, kTo)      \
     P (n " depth", -100, 100, 100, kNT_unitPercent, kNT_scalingNone, nullptr)
 
+// What the Preset menu loads (its number is not saved, so the list can change). Routing, the CV inputs, the clock and the
+// levels a patch is set up for are left alone.
+const tapr::nt::Preset kPresets[] = {
+    {"Default", {}},
+    {"Low Crunch", {{band (nt::kLow, kLevel), 180}}},
+    {"Mid Crunch", {{band (nt::kMid, kLevel), 180}, {kOutput, -60}}},
+    {"High Crunch", {{band (nt::kHigh, kLevel), 240}, {kOutput, -100}}},
+    {"All Three Up", {{band (nt::kLow, kLevel), 150}, {band (nt::kMid, kLevel), 150}, {band (nt::kHigh, kLevel), 150}, {kOutput, -80}}},
+    {"Square", {{band (nt::kLow, kLevel), 360}, {band (nt::kMid, kLevel), 360}, {band (nt::kHigh, kLevel), 360}, {kOutput, -130}}},
+    {"Saturated Lows", {{band (nt::kLow, kDrive), 300}, {band (nt::kLow, kLevel), -30}, {band (nt::kMid, kDrive), 0}, {band (nt::kHigh, kDrive), 0}}},
+    {"Hot Tape", {{band (nt::kLow, kDrive), 240}, {band (nt::kLow, kLevel), -30}, {band (nt::kMid, kDrive), 240}, {band (nt::kMid, kLevel), -30}, {band (nt::kHigh, kDrive), 240}, {band (nt::kHigh, kLevel), -30}}},
+    {"Parallel Crunch", {{band (nt::kLow, kLevel), 240}, {band (nt::kMid, kLevel), 240}, {band (nt::kHigh, kLevel), 180}, {kMix, 35}, {kOutput, -40}}},
+    {"Clean", {{band (nt::kLow, kDrive), 0}, {band (nt::kLow, kLevel), -60}, {band (nt::kMid, kDrive), 0}, {band (nt::kMid, kLevel), -60}, {band (nt::kHigh, kDrive), 0}, {band (nt::kHigh, kLevel), -60}}},
+};
+constexpr int kNumPresets = ARRAY_SIZE (kPresets);
+constexpr bool presetCovers (int p) { return p >= kBand && p < kFullScale; }
+
 const _NT_parameter kParameters[] = {
     NT_PARAMETER_AUDIO_INPUT ("Left input", 1, 1)
     NT_PARAMETER_AUDIO_INPUT ("Right input", 0, 2)
@@ -96,6 +116,7 @@ const _NT_parameter kParameters[] = {
     CV_SLOT ("CV 6", 10, kToDrive + 1)
     CV_SLOT ("CV 7", 11, kToDrive + 2)
     CV_SLOT ("CV 8", 12, kToDrive + 3)
+    PRESET_PARAMETER (kNumPresets)
 };
 static_assert (ARRAY_SIZE (kParameters) == kNumParams, "one definition for each index");
 
@@ -104,8 +125,9 @@ const uint8_t kPageMain[] = {kSplitLow, kSplitHigh, kMix, kOutput, kFullScale};
 #define CV_ROW(i) kCv + 3 * i, kCv + 3 * i + 1, kCv + 3 * i + 2
 const uint8_t kPageCv[] = {CV_ROW (0), CV_ROW (1), CV_ROW (2), CV_ROW (3), CV_ROW (4), CV_ROW (5), CV_ROW (6), CV_ROW (7)};
 const uint8_t kPageRouting[] = {kInL, kInR, kOutL, kOutLMode, kOutR, kOutRMode};
+const uint8_t kPagePreset[] = {kPreset};
 #define PAGE(n, p) {.name = n, .numParams = ARRAY_SIZE (p), .group = 0, .unused = {}, .params = p},
-const _NT_parameterPage kPages[] = {PAGE ("Bands", kPageBands) PAGE ("Splits, Mix", kPageMain) PAGE ("CV", kPageCv) PAGE ("Routing", kPageRouting)};
+const _NT_parameterPage kPages[] = {PAGE ("Presets", kPagePreset) PAGE ("Bands", kPageBands) PAGE ("Splits, Mix", kPageMain) PAGE ("CV", kPageCv) PAGE ("Routing", kPageRouting)};
 const _NT_parameterPages kParameterPages = {.numPages = ARRAY_SIZE (kPages), .pages = kPages};
 
 struct CrunchrNt : _NT_algorithm
@@ -114,6 +136,7 @@ struct CrunchrNt : _NT_algorithm
     nt::CrunchrEngine* engine; // in the fast (DTC) memory
     float level = 5.0f, invLevel = 0.2f; // volts at 0 dBFS
     uint8_t bank = 0;
+    tapr::nt::PresetMenu presets;
 };
 using Plugin = CrunchrNt; // (for the tests and the simulation)
 
@@ -182,6 +205,7 @@ void parameterChanged (_NT_algorithm* base, int p)
             self->level = v * 0.1f;
             self->invLevel = 1.0f / self->level;
             break;
+        case kPreset: self->presets.choose (v, kNumPresets); break;
         default: break;
     }
 }
@@ -221,6 +245,7 @@ void step (_NT_algorithm* base, float* busFrames, int numFramesBy4)
     constexpr int kChunk = nt::CrunchrEngine::kChunk;
     if (engine.sampleRate () != (double)NT_globals.sampleRate)
         engine.prepare (NT_globals.sampleRate);
+    self->presets.step (self, kParameters, kNumParams, kPreset, kPresets, presetCovers);
 
     const int n = numFramesBy4 * 4;
     auto bus = [&] (int p) -> float* { return self->v[p] > 0 ? busFrames + (self->v[p] - 1) * n : nullptr; };
@@ -264,8 +289,10 @@ int withUnit (char* buff, int len, const char* unit)
 }
 
 _NT_DRAM_SECTION
-int parameterString (_NT_algorithm*, int p, int v, char* buff)
+int parameterString (_NT_algorithm* base, int p, int v, char* buff)
 {
+    if (p == kPreset)
+        return ((CrunchrNt*)base)->presets.text (buff, v, kPresets, kNumPresets);
     if (p != kSplitLow && p != kSplitHigh)
         return 0;
     const float hz = (float)nt::exp2d (log2HzAt (v));

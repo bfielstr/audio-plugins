@@ -39,10 +39,20 @@ again to go back. The encoders reach every parameter:
 - **Output**: Mix, Output, Soft Clip, Hard Clip, 0 dB level
 
 The defaults and ranges are the desktop plug-in's. The display has the response of Speed and the Cut EQ, the
-tape's curve with a marker at the level reaching it, and the leveller's gain at the right. The desktop's
-presets are not included: type their values in, and save them in a disting NT preset.
+tape's curve with a marker at the level reaching it, and the leveller's gain at the right. Some of the
+desktop's presets are on the **Presets** page; type the others' values in and save them in a disting NT preset.
 
 The delay through it is the oversampling's: 37 samples at 48 kHz, Mix's dry sound included.
+
+## Presets
+
+The first page, **Presets**, has one setting: turn it to a name and press to load it.
+
+Default, Hot Tape, Soft Tape, Square Clip, Bus Glue, Warm Body, Mid Grit, Telephone.
+
+A preset sets the sound and leaves the routing, the CV inputs and the levels in volts alone. The menu then
+shows the last one loaded in brackets. Change what you like and save the module's own preset: it keeps your changes, and
+loading it does not load the menu's preset again.
 
 ## Build
 
