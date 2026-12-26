@@ -7,7 +7,8 @@
 // Gravity is the shape of the 16 taps: all of it in the first (+100), even (0), or rising to the last (-100), like a
 // reverb played backwards. The loop then holds it for Decay. Its matrix is orthogonal (a Hadamard), so without loss
 // (Infinite, Freeze) it neither grows nor fades. Shimmer plays four of the eight an octave up or down, so a little more of
-// the tail is moved at each trip. Every delay is a whole number of samples unless it is moving.
+// the tail is moved at each trip. All of this runs at half the module's sample rate, which halves what it costs (most of
+// that is reaching into the DRAM); the tail then ends at about 11 kHz. The dry sound stays as it is. Every delay is a whole number of samples unless it is moving.
 #pragma once
 
 #include "tapr/nt/NtEngine.h"
@@ -18,7 +19,7 @@ inline namespace {
 using namespace tapr::nt;
 
 constexpr int kLines = 8, kTaps = 16, kShort = 4, kSmear = 4;
-constexpr int kTapSize = 1 << 17, kLineSize = 1 << 15, kLoopApSize = 1 << 12, kSmearSize = 1 << 12, kShortSize = 1 << 10;
+constexpr int kTapSize = 1 << 16, kLineSize = 1 << 14, kLoopApSize = 1 << 11, kSmearSize = 1 << 11, kShortSize = 1 << 9; // (at half the rate)
 // seconds, at the full Size (the short ones never change)
 constexpr double kLineSec[kLines] = {0.1913, 0.2339, 0.2791, 0.3307, 0.3893, 0.4583, 0.5419, 0.6463};
 constexpr double kLoopApSec[kLines] = {0.0797, 0.0701, 0.0641, 0.0587, 0.0523, 0.0467, 0.0419, 0.0371};
@@ -58,10 +59,80 @@ struct Mods
     bool freeze = false;
 };
 
+// Half the sample rate, and back, for two channels at once (the module's processor would wait between the steps of one):
+// two chains of all-passes each, 62 dB down from 14 kHz (at 48 kHz) and flat to 11.
+struct HalfBand
+{
+    static constexpr int kStages = 5, kMost = 16;
+    float in[kStages][2] {}, out[kStages][2] {};
+
+    void clear ()
+    {
+        for (int s = 0; s < kStages; ++s)
+            in[s][0] = in[s][1] = out[s][0] = out[s][1] = 0.0f;
+    }
+    // one chain over n samples: the even stages, or (odd: 1) the others
+    void chain (int odd, float* x, float* y, int n)
+    {
+        static constexpr float k[kStages] = {0.09360402f, 0.31530608f, 0.55752749f, 0.75982722f, 0.92269185f};
+        for (int s = odd; s < kStages; s += 2)
+        {
+            const float g = k[s];
+            float a = in[s][0], b = out[s][0], c = in[s][1], d = out[s][1];
+            for (int i = 0; i < n; ++i)
+            {
+                const float v = x[i], w = y[i];
+                b = (v - b) * g + a;
+                d = (w - d) * g + c;
+                a = v;
+                c = w;
+                x[i] = b;
+                y[i] = d;
+            }
+            in[s][0] = a;
+            out[s][0] = b;
+            in[s][1] = c;
+            out[s][1] = d;
+        }
+    }
+    // 2 n samples to n
+    void down (const float (*x)[2 * kMost], float (*y)[kMost], int n)
+    {
+        float other[2][kMost];
+        for (int k = 0; k < 2; ++k)
+            for (int i = 0; i < n; ++i)
+            {
+                y[k][i] = x[k][2 * i + 1];
+                other[k][i] = x[k][2 * i];
+            }
+        chain (0, y[0], y[1], n);
+        chain (1, other[0], other[1], n);
+        for (int k = 0; k < 2; ++k)
+            for (int i = 0; i < n; ++i)
+                y[k][i] = 0.5f * (y[k][i] + other[k][i]);
+    }
+    // n samples (which are lost) to 2 n
+    void up (float (*x)[kMost], float (*y)[2 * kMost], int n)
+    {
+        float other[2][kMost];
+        for (int k = 0; k < 2; ++k)
+            for (int i = 0; i < n; ++i)
+                other[k][i] = x[k][i];
+        chain (0, x[0], x[1], n);
+        chain (1, other[0], other[1], n);
+        for (int k = 0; k < 2; ++k)
+            for (int i = 0; i < n; ++i)
+            {
+                y[k][2 * i] = x[k][i];
+                y[k][2 * i + 1] = other[k][i];
+            }
+    }
+};
+
 class VoidrEngine
 {
 public:
-    static constexpr int kChunk = 16;
+    static constexpr int kCore = 16, kChunk = 2 * kCore; // samples at a time: inside, and of the module's
     Controls c;
     Mods mod;
 
@@ -73,7 +144,8 @@ public:
 
     void prepare (double sampleRate)
     {
-        sr = sampleRate > 1000.0 ? sampleRate : 48000.0;
+        host = sampleRate > 1000.0 ? sampleRate : 48000.0;
+        sr = 0.5 * host;
         // (over 48 kHz the delays would outgrow their memory: they stop at what fits)
         longest = std::min (1.0, (kLineSize - 2.0 * kModSec * sr - 64.0) / (kLineSec[kLines - 1] * sr));
         longest = std::min (longest, (kTapSize - 64.0) / ((kSpanSec + kPredelayMax) * sr));
@@ -81,7 +153,7 @@ public:
         longest = std::min (longest, (kLoopApSize - 64.0) / (kLoopApSec[0] * sr));
         const double knob = expd (-1.0 / (0.020 * sr)), cv = expd (-1.0 / (0.004 * sr)), move = expd (-1.0 / (0.120 * sr));
         double a = 1.0, b = 1.0, d = 1.0;
-        for (int i = 0; i <= kChunk; ++i, a *= knob, b *= cv, d *= move)
+        for (int i = 0; i <= kCore; ++i, a *= knob, b *= cv, d *= move)
         {
             smooth[i] = 1.0 - a;
             modSmooth[i] = 1.0 - b;
@@ -89,17 +161,18 @@ public:
         }
         for (int k = 0; k < 2; ++k)
             for (int i = 0; i < kShort; ++i)
-                shortLen[k][i] = std::clamp ((int)(kShortSec[k][i] * sr), kChunk, kShortSize - kChunk);
-        shelfG = (float)(1.0 - expd (-2.0 * kPi * std::min (3500.0, 0.3 * sr) / sr));
+                shortLen[k][i] = std::clamp ((int)(kShortSec[k][i] * sr), kCore, kShortSize - kCore);
+        const double shelf = tand (kPi * std::min (4200.0 / sr, 0.4));
+        shelfG = (float)(shelf / (1.0 + shelf));
         dcK = (float)(1.0 - expd (-2.0 * kPi * 12.0 / sr));
-        fall = (float)expd (-(double)kChunk / (0.3 * sr));
+        fall = (float)expd (-(double)kCore / (0.3 * sr));
         for (int l = 0; l < kShifted; ++l)
             window[l] = (float)(kWindowSec[l] * sr);
         shiftLp = (float)(1.0 - expd (-2.0 * kPi * std::min (6000.0, 0.3 * sr) / sr));
         shiftHp = (float)(1.0 - expd (-2.0 * kPi * 70.0 / sr));
         reset ();
     }
-    double sampleRate () const { return sr; }
+    double sampleRate () const { return host; }
     bool gliding () const { return lengthsMove; } // a delay is still on its way to its length (which costs more)
 
     void reset ()
@@ -134,6 +207,8 @@ public:
         at[kFreeze] = c.freeze ? 1.0 : 0.0;
         for (auto& v : by)
             v = 0.0;
+        halve.clear ();
+        twice.clear ();
         level = 1.0f;
         wetPeak = 0.0f;
         for (auto& v : seen)
@@ -142,31 +217,33 @@ public:
         keep (was, now);
     }
 
-    // m: 4, 8, 12 or 16 samples. inR null: mono in (still stereo out). In place is fine.
-    void chunk (const float* inL, const float* inR, float* outL, float* outR, int m)
+    // n: 4, 8 .. 32 samples. inR null: mono in (still stereo out). In place is fine.
+    void chunk (const float* inL, const float* inR, float* outL, float* outR, int n)
     {
+        const int m = n / 2;
         keep (was, now);
         update (m);
-        const float per = 1.0f / (float)m;
+        const float per = 1.0f / (float)m, perOut = 1.0f / (float)n;
         const float* ins[2] = {inL, inR ? inR : inL};
         const int feeds = inR ? 2 : 1;
 
-        float dry[2][kChunk], diffuse[2][kChunk];
+        float dry[2][kChunk], half[2][kCore], diffuse[2][kCore];
         for (int k = 0; k < 2; ++k)
-            for (int i = 0; i < m; ++i)
+            for (int i = 0; i < n; ++i)
             {
                 const float x = ins[k][i];
                 dry[k][i] = x > -4.0f && x < 4.0f ? x : x >= 4.0f ? 4.0f : x <= -4.0f ? -4.0f : 0.0f; // (a NaN: 0)
             }
+        halve.down (dry, half, m);
         // into the long delay
         for (int k = 0; k < feeds; ++k)
         {
-            float x[kChunk];
+            float x[kCore];
             float d = dc[k];
             for (int i = 0; i < m; ++i)
             {
-                d += (dry[k][i] - d) * dcK;
-                x[i] = dry[k][i] - d;
+                d += (half[k][i] - d) * dcK;
+                x[i] = half[k][i] - d;
             }
             dc[k] = d;
             for (int j = 0; j < kShort; ++j)
@@ -220,7 +297,7 @@ public:
         }
 
         // the loop
-        float v[kLines][kChunk], damped[kLines][kChunk], wet[2][kChunk];
+        float v[kLines][kCore], damped[kLines][kCore], wet[2][kCore];
         for (int l = 0; l < kLines; ++l)
         {
             float d0 = was.line[l], d1 = now.line[l];
@@ -246,8 +323,9 @@ public:
             const float g = shelfG, high = now.highs[l] * level * kSum, more = (now.lows[l] - now.highs[l]) * level * kSum;
             for (int i = 0; i < m; ++i)
             {
-                low += (x[i] - low) * g;
-                y[i] = high * x[i] + more * low;
+                const float step = (x[i] - low) * g, mid = low + step;
+                low = mid + step;
+                y[i] = high * x[i] + more * mid;
             }
             lp[l] = low;
         }
@@ -293,29 +371,39 @@ public:
         pos += (uint32_t)m;
         // sound that keeps coming into a loop without loss: let go of the oldest, rather than clip
         const float want = peak > kLoudest ? std::max (kLoudest / peak, 0.7f) : 1.0f;
-        level += (want - level) * (want < level ? 0.25f : 0.002f);
+        level += (want - level) * (want < level ? 0.44f : 0.004f);
 
         // Tone, Mix, Output
         float* outs[2] = {outL, outR};
         float top = 0.0f;
-        const float dDry = (now.dry - was.dry) * per, dWet = (now.wet - was.wet) * per;
+        const float dDry = (now.dry - was.dry) * perOut, dWet = (now.wet - was.wet) * per;
         for (int k = 0; k < 2; ++k)
         {
-            float gd = was.dry, gw = was.wet;
+            float gw = was.wet;
             Svf lowF = low[k], highF = high[k];
             const SvfCoefs lowNow = lowC, highNow = highC;
             for (int i = 0; i < m; ++i)
             {
-                gd += dDry;
                 gw += dWet;
                 float a, b;
                 lowF.tick (wet[k][i], lowNow, a);
                 const float bp = highF.tick (a, highNow, b), w = a - highNow.k * bp - b;
                 top = maxf (top, absf (w));
-                outs[k][i] = dry[k][i] * gd + w * gw;
+                wet[k][i] = w * gw;
             }
             low[k] = lowF;
             high[k] = highF;
+        }
+        float tail[2][kChunk];
+        twice.up (wet, tail, m);
+        for (int k = 0; k < 2; ++k)
+        {
+            float gd = was.dry;
+            for (int i = 0; i < n; ++i)
+            {
+                gd += dDry;
+                outs[k][i] = dry[k][i] * gd + tail[k][i];
+            }
         }
         wetPeak = std::max (top, wetPeak * fall);
     }
@@ -370,7 +458,7 @@ private:
         for (int i = 0; i < m; ++i)
             d[(w + (uint32_t)i) & mask] = x[i];
     }
-    // m samples, the delay going from d0 to d1 (both at least kChunk + 2)
+    // m samples, the delay going from d0 to d1 (both at least kCore + 2)
     void get (const float* d, uint32_t mask, float d0, float d1, float* y, int m) const
     {
         const int whole = (int)d0;
@@ -447,7 +535,25 @@ private:
     // loss: what its delay keeps (in the loop: as much as any other delay of that length, so that every tone dies alike)
     void allPass (float* d, uint32_t mask, float d0, float d1, float* x, int m, float g, float loss = 1.0f) const
     {
-        float z[kChunk];
+        if (d0 == d1 && (float)(int)d0 == d0)
+        {
+            const uint32_t from = (pos - (uint32_t)(int)d0) & mask, to = pos & mask;
+            if (from + (uint32_t)m <= mask + 1 && to + (uint32_t)m <= mask + 1)
+            {
+                // (in place: no delay is shorter than a chunk, so what is read is never what is written)
+                const float* __restrict const r = d + from;
+                float* __restrict const w = d + to;
+                float* __restrict const y = x;
+                for (int i = 0; i < m; ++i)
+                {
+                    const float old = r[i] * loss, v = y[i] + g * old;
+                    y[i] = old - g * v;
+                    w[i] = v;
+                }
+                return;
+            }
+        }
+        float z[kCore];
         get (d, mask, d0, d1, z, m);
         for (int i = 0; i < m; ++i)
         {
@@ -487,8 +593,8 @@ private:
                 const float f = back - (float)whole;
                 const uint32_t n = pos + (uint32_t)i - (uint32_t)whole;
                 const float a = d[n & mask], b = d[(n - 1) & mask];
-                // (a short average as well when it goes up, against the folding of the highest tones)
-                y += swing (p) * (up ? 0.25f * (a + b + b + d[(n - 2) & mask]) : a + f * (b - a));
+                // (up: every other sample, so a half-band filter first: the highest tones would fold)
+                y += swing (p) * (up ? 0.5f * b + 0.28125f * (a + d[(n - 2) & mask]) - 0.03125f * (d[(n + 2) & mask] + d[(n - 4) & mask]) : a + f * (b - a));
             }
             lowS += (y - lowS) * lpK;
             sub += (lowS - sub) * hpK;
@@ -556,7 +662,7 @@ private:
         if (x[kSize] != seen[kSize])
         {
             const double scale = std::min (sizeScale (x[kSize]), longest) * sr;
-            auto whole = [] (double v) { return (float)std::max ((int)(v + 0.5), kChunk + 4); };
+            auto whole = [] (double v) { return (float)std::max ((int)(v + 0.5), kCore + 4); };
             for (int l = 0; l < kLines; ++l)
             {
                 goal.line[l] = whole (kLineSec[l] * scale);
@@ -633,7 +739,7 @@ private:
         }
         if (x[kTone] != seen[kTone])
         {
-            const double t = x[kTone], hz = std::min (20000.0 * exp2d (6.3 * std::min (t, 0.0)), 0.45 * sr), lowHz = 20.0 * exp2d (7.0 * std::max (t, 0.0));
+            const double t = x[kTone], hz = std::min (20000.0 * exp2d (6.3 * std::min (t, 0.0)), 0.49 * sr), lowHz = 20.0 * exp2d (7.0 * std::max (t, 0.0));
             lowC.set (tand (kPi * hz / sr), 1.41421356237309505);
             highC.set (tand (kPi * lowHz / sr), 1.41421356237309505);
         }
@@ -661,7 +767,7 @@ private:
 
     static constexpr double kFeed = 0.8, kEarly = 0.5, kWet = 1.0;
     Memory* mem;
-    double sr = 48000.0, longest = 1.0, smooth[kChunk + 1] {}, modSmooth[kChunk + 1] {}, glideK[kChunk + 1] {};
+    double host = 48000.0, sr = 24000.0, longest = 1.0, smooth[kCore + 1] {}, modSmooth[kCore + 1] {}, glideK[kCore + 1] {};
     double at[kSmoothed] {}, by[kSmoothed] {}, seen[kSmoothed] {}, seenRaw[kSmoothed] {};
     float window[kShifted] {}, grain[kShifted] {}, shiftLow[kShifted] {}, shiftSub[kShifted] {}, shiftLp = 0.5f, shiftHp = 0.0f;
     int shortLen[2][kShort] {};
@@ -671,6 +777,7 @@ private:
     float lp[kLines] {}, phase[kLines] {}, dc[2] {}, shelfG = 0.4f, dcK = 0.0f, fall = 0.9f, level = 1.0f, modStep = 0.0f;
     SvfCoefs lowC, highC;
     Svf low[2] {}, high[2] {};
+    HalfBand halve, twice;
 };
 
 } // namespace

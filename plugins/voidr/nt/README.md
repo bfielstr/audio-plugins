@@ -10,10 +10,13 @@ input -> smear -> a long delay, 16 taps a side -> smear -> 8 delays in a loop ->
                   (Predelay, Gravity)                      (Decay, Damping)
 ```
 
+To spare the processor the reverb runs at half the sample rate, so its tail ends at about 11 kHz. The dry sound does not go
+through that.
+
 ## Install
 
 As [tapr](../../tapr/nt/README.md#install), with `voidr.o`: copy it into `programs/plug-ins` on the module's MicroSD
-card, restart the module, check it under **Misc > Plug-ins > View info** and add the algorithm **voidr**. It takes 2.4 MB of
+card, restart the module, check it under **Misc > Plug-ins > View info** and add the algorithm **voidr**. It takes 1.2 MB of
 the module's memory.
 
 ## Patch it
