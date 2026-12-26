@@ -111,27 +111,35 @@ input[type=range] { width:100%; accent-color:#1b1d1c; margin:6px 0; }
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const NAME = "@NAME@", SWEEPS = NAME === "sweepr", SPLITS = NAME === "splitr", CRUNCHES = NAME === "crunchr", VOIDS = NAME === "voidr", CLOCKS = SWEEPS || SPLITS, CVS = CLOCKS || CRUNCHES || VOIDS;
+const NAME = "@NAME@", SWEEPS = NAME === "sweepr", SPLITS = NAME === "splitr", CRUNCHES = NAME === "crunchr", VOIDS = NAME === "voidr", RANDOMS = NAME === "lfr", CLOCKS = SWEEPS || SPLITS, CVS = CLOCKS || CRUNCHES || VOIDS || RANDOMS;
 // sweepr and splitr start with a clock patched (for when Sync is on): their Clock settings for the cables below; splitr
 // with each filter's own outputs in use as well
 // the pots' banks: a name, the pot that is pressed for it, and what its middle pot then sets
-const BANKS = VOIDS ? [["Decay, Gravity, Tone", 0, "Gravity"], ["Size, Predelay, Mix", 1, "Predelay"], ["Shimmer, Mod, Output", 1, "Mod depth"]] : CRUNCHES ? [["Levels", 0, "Mid Level"], ["Drives", 1, "Mid Drive"], ["Band Mixes", 1, "Mid Mix"], ["Splits, Mix", 2, "High split"]] : SPLITS ? [["High pass", 0, "HP Q"], ["HP LFO", 0, "HP Freq depth"], ["Low pass", 1, "LP Q"], ["LP LFO", 1, "LP Freq depth"], ["Slopes, output", 2, "LP Slope"]] : SWEEPS ? [["Band A", 0, "A Q"], ["A LFO", 0, "A Freq depth"], ["Band B", 1, "B Q"], ["B LFO", 1, "B Freq depth"], ["Tape", 2, "Speed"]] : [["Tape", 0, "Speed"], ["EQ", 0, "Mid"]];
+const BANKS = RANDOMS ? [["Rate, Amplitude, Offset", 0, "Amplitude"], ["Spread, Slew, Offset", 0, "Slew"]] : VOIDS ? [["Decay, Gravity, Tone", 0, "Gravity"], ["Size, Predelay, Mix", 1, "Predelay"], ["Shimmer, Mod, Output", 1, "Mod depth"]] : CRUNCHES ? [["Levels", 0, "Mid Level"], ["Drives", 1, "Mid Drive"], ["Band Mixes", 1, "Mid Mix"], ["Splits, Mix", 2, "High split"]] : SPLITS ? [["High pass", 0, "HP Q"], ["HP LFO", 0, "HP Freq depth"], ["Low pass", 1, "LP Q"], ["LP LFO", 1, "LP Freq depth"], ["Slopes, output", 2, "LP Slope"]] : SWEEPS ? [["Both bands", 2, "LFO speed"], ["Band A", 0, "A Q"], ["A LFO", 0, "A Freq depth"], ["Band B", 1, "B Q"], ["B LFO", 1, "B Freq depth"], ["Tape", 2, "Speed"]] : [["Tape", 0, "Speed"], ["EQ", 0, "Mid"]];
 const CLOCKED = {"Clock":1, "Clock pulse":1, "Clock input":4};
-const PATCH = SWEEPS ? CLOCKED : SPLITS ? {...CLOCKED, "HP left output":15, "HP right output":16, "LP left output":17, "LP right output":18} : {};
+const PATCH = SWEEPS ? CLOCKED : SPLITS ? {...CLOCKED, "HP left output":15, "HP right output":16, "LP left output":17, "LP right output":18} : RANDOMS ? {"Rate CV":5, "Amplitude CV":6, "Offset CV":7} : {};
 let bpm = 120, clockAt = 0, trigLeft = 0;
 // what is plugged into each input, and (the first the left ear, the second the right) the outputs listened to
 const CABLES = {none: ["No cable", ""], sound: ["Sound", "#ff9d3b"], noise: ["Noise", "#d5d8d3"], clock: ["Clock, 1/16", "#5aa9ff"], reset: ["Reset, at Play", "#6fd08c"], trig: ["Trigger button", "#ff6a5a"], beat: ["Trigger, every beat", "#ff6a5a"]};
 // four LFOs to patch: a shape, a rate (Hz) and a level (volts, up and down)
 const SHAPES = {Sine: p => Math.sin(2 * Math.PI * p), Triangle: p => 1 - 4 * Math.abs((p + 0.75) % 1 - 0.5), "Saw up": p => 2 * p - 1, "Saw down": p => 1 - 2 * p, Square: p => p < 0.5 ? 1 : -1, Random: null};
-const LFOS = CVS ? [["Sine", 0.2, "#ff7ab0"], ["Triangle", 1, "#c79bff"], ["Random", 4, "#ffe25a"], ["Square", 2, "#5ce0d2"]].map(([shape, hz, col], i) => ({shape, hz, volts: 2, col, name: "LFO " + (i + 1), phase: 0, held: 0.3, now: 0})) : [];
+const LFOS = CVS ? [["Sine", 0.2, "#ff7ab0"], ["Triangle", 1, "#c79bff"], ["Random", 4, "#ffe25a"], ["Square", 2, "#5ce0d2"]].map(([shape, hz, col], i) => ({shape, hz, volts: 2, col, name: (RANDOMS ? "Mod " : "LFO ") + (i + 1), phase: 0, held: 0.3, now: 0})) : [];
 LFOS.forEach((l, i) => { CABLES["lfo" + i] = [l.name, l.col]; });
-const cables = CLOCKS ? ["sound", "sound", "trig", "clock"] : ["sound", "sound"];
+const cables = CLOCKS ? ["sound", "sound", "trig", "clock"] : RANDOMS ? [] : ["sound", "sound"];
 while (cables.length < 12) cables.push("none");
-let heard = [1, 2];
+let heard = RANDOMS ? [] : [1, 2];
 const levels = new Float32Array(20);
 const RATE = 48000, N = 128;
 let w, texts = [], params = [], at = 0, ctx, node, playing = false, source, pos = 0, peakIn = 0, peakOut = 0;
 const HIST = 8192, hin = new Float32Array(HIST), hout = new Float32Array(HIST); let hpos = 0;
+// (lfr) its six outputs over the last 12 s, one point every 8 steps, and their colors
+const SIX = 562, six = Array.from({length: 6}, () => new Float32Array(SIX)), SIXCOLS = ["#b4500f", "#1f6fb2", "#2e7d4f", "#8a4bb0", "#a8801a", "#c23b6b"]; let sixAt = 0, sixSteps = 0;
+function keepSix() {
+  if (sixSteps++ % 8) return;
+  const bus = new Float32Array(w.memory.buffer, w.bus(), 64 * N);
+  six.forEach((h, l) => { const v = bus[(12 + l + 1) * N - 1]; h[sixAt] = v; levels[12 + l] = Math.max(levels[12 + l], Math.abs(v)); });
+  sixAt = (sixAt + 1) % SIX;
+}
 const str = p => { const m = new Uint8Array(w.memory.buffer); let e = p; while (m[e]) ++e; return new TextDecoder().decode(m.subarray(p, e)); };
 
 function valueText(p) {
@@ -280,7 +288,8 @@ function buildJacks() {
     c.innerHTML = out ? `<span>${n}</span><button class="hole"><i></i></button><span class="led"></span><b></b><span class="cable"></span>`
                       : `<select></select><span>${n}</span><span class="hole"><i></i></span><span class="led"></span><b></b><span class="cable"></span>`;
     $(out ? "outs" : "ins").append(c);
-    if (out) c.querySelector("button").onclick = () => { heard = heard.includes(n) ? heard.filter(h => h !== n) : [...heard, n].slice(-2).sort((a, b) => a - b); };
+    if (out && RANDOMS) c.querySelector("button").disabled = true;
+    else if (out) c.querySelector("button").onclick = () => { heard = heard.includes(n) ? heard.filter(h => h !== n) : [...heard, n].slice(-2).sort((a, b) => a - b); };
     else {
       const e = c.querySelector("select");
       for (const k in CABLES) if (CLOCKS || !["clock", "reset", "trig", "beat"].includes(k)) e.add(new Option(CABLES[k][0], k));
@@ -291,7 +300,7 @@ function buildJacks() {
 // each jack: what the plug-in uses it for (its Routing and Clock settings), what is plugged in, how much passes
 function drawJacks() {
   const roles = Array.from({length: 21}, () => []);
-  for (const q of params) { const u = w.info(q.p, 2), v = w.value(q.p); if (u >= 100 && u <= 103 && v >= 1 && v <= 20) { const cv = /^CV \d input$/.test(q.name), to = cv && valueText(q.p + 1); if (to !== "Off") roles[v].push(cv ? to : q.name.replace(/ (input|output)$/, "")); } }
+  for (const q of params) { const u = w.info(q.p, 2), v = w.value(q.p); if (u >= 100 && u <= 103 && v >= 1 && v <= 20) { const cv = /^CV \d input$/.test(q.name), to = cv && valueText(q.p + 1); if (to !== "Off") roles[v].push(cv ? to : q.name.replace(/ (input|output|CV)$/, "").replace("Amplitude", "Ampl.")); } }
   for (let j = 1; j <= 20; ++j) {
     const c = $("jack" + j), out = j > 12, ear = heard.indexOf(j - 12), k = cables[j - 1];
     const plugged = out ? (ear < 0 ? "" : heard.length === 1 ? "Both ears" : ear ? "R ear" : "L ear") : k === "none" ? "" : CABLES[k][0].split(",")[0];
@@ -303,6 +312,7 @@ function drawJacks() {
     e.setAttribute("aria-label", `${out ? "Output" : "Input"} ${out ? j - 12 : j}${role ? ", " + role : ""}`); if (out) e.setAttribute("aria-pressed", ear >= 0);
     levels[j - 1] *= 0.88;
   }
+  if (RANDOMS) return;
   const i = routed("Left input"), o = heard[0] || routed("Left output") || 1;
   $("scopeTitle").textContent = `${i > 12 ? "Bus " + i : "Input " + i} and output ${o > 8 ? "" : o}`;
 }
@@ -326,7 +336,7 @@ function plug(j, cable) { cables[j] = cable; $("jack" + (j + 1)).querySelector("
 let intoList = "";
 function drawLfos() {
   // the inputs by what they modulate now
-  const list = Array.from({length: 8}, (_, k) => { const s = params.find(q => q.name === `CV ${k + 1} input`); return s ? [w.value(s.p), valueText(s.p + 1)] : [0, "Off"]; }).filter(([n, to]) => n >= 1 && n <= 12 && to !== "Off");
+  const list = RANDOMS ? ["Rate CV", "Amplitude CV", "Offset CV"].map(n => [routed(n), n.slice(0, -3)]).filter(([n]) => n >= 1 && n <= 12) : Array.from({length: 8}, (_, k) => { const s = params.find(q => q.name === `CV ${k + 1} input`); return s ? [w.value(s.p), valueText(s.p + 1)] : [0, "Off"]; }).filter(([n, to]) => n >= 1 && n <= 12 && to !== "Off");
   const fresh = JSON.stringify(list) !== intoList; intoList = JSON.stringify(list);
   LFOS.forEach((l, i) => {
     const to = cables.flatMap((c, j) => c === "lfo" + i ? [j + 1] : []);
@@ -366,6 +376,14 @@ function drawScope() {
   const Y = v => H / 2 - v / 10 * (H / 2 - 6);
   g.font = "12px system-ui"; g.fillStyle = "#5a5f5c";
   for (const v of [-10, -5, 0, 5, 10]) { g.strokeStyle = v ? "#dcded8" : "#b9bdb7"; g.beginPath(); g.moveTo(44, Y(v)); g.lineTo(W, Y(v)); g.stroke(); g.fillText(v + " V", 6, Math.min(H - 4, Math.max(12, Y(v) + 4))); }
+  if (RANDOMS) {
+    six.forEach((h, l) => {
+      g.strokeStyle = SIXCOLS[l]; g.lineWidth = 1.75; g.beginPath();
+      for (let i = 0; i < SIX; ++i) { const x = 44 + i / (SIX - 1) * (W - 44), y = Y(h[(sixAt + i) % SIX]); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.stroke();
+    });
+    return;
+  }
   const show = 1440, a = i => (hpos + HIST - show - 1500 + i) % HIST; let t = 0; // 30 ms
   while (t < 1400 && !(hin[a(t)] <= 0 && hin[a(t + 1)] > 0)) ++t;
   for (const [h, col, shift] of [[hin, "#9aa09b", 0], [hout, "#b4500f", SPLITS ? 0 : 37]]) { // (37 samples: tapr's own delay)
@@ -378,7 +396,7 @@ let slow = 0, ran = 0;
 function frame() {
   if (!ctx) { // (the module runs the plug-in all the time, so before Play it runs here, at the same speed)
     const due = Math.floor(performance.now() * RATE / 1000 / N); ran = Math.max(ran, due - 40);
-    for (; ran < due; ++ran) { feed(new Float32Array(w.memory.buffer, w.bus(), 64 * N), 0); w.step(); }
+    for (; ran < due; ++ran) { feed(new Float32Array(w.memory.buffer, w.bus(), 64 * N), 0); w.step(); if (RANDOMS) keepSix(); }
   }
   drawScreen(); drawScope(); drawJacks(); drawLfos();
   for (let i = 0; i < 3; ++i) {
@@ -389,7 +407,7 @@ function frame() {
   }
   const middle = str(w.name(w.potParam(1))); BANKS.forEach((b, i) => $("banks").children[i].setAttribute("aria-pressed", b[2] === middle));
   if (VOIDS) $("freeze").setAttribute("aria-pressed", routed("Freeze") === 1);
-  if (++slow % 12 === 0) { $("pin").textContent = peakIn.toFixed(1) + " V peak"; $("pout").textContent = peakOut.toFixed(1) + " V peak"; $("gr").textContent = w.gainDb().toFixed(1) + " dB"; peakIn = peakOut = 0; }
+  if (++slow % 12 === 0 && !RANDOMS) { $("pin").textContent = peakIn.toFixed(1) + " V peak"; $("pout").textContent = peakOut.toFixed(1) + " V peak"; $("gr").textContent = w.gainDb().toFixed(1) + " dB"; peakIn = peakOut = 0; }
   $("tempoText").textContent = bpm + " BPM"; $("involts").textContent = (+$("level").value).toFixed(1) + " V peak"; $("vol").textContent = $("volume").value + " %";
   requestAnimationFrame(frame);
 }
@@ -409,19 +427,29 @@ async function start() {
   w = made.instance.exports; w.init(RATE);
   for (let g = 0; g < w.pageCount(); ++g) for (let i = 0; i < w.pageSize(g); ++i) { const p = w.pageParam(g, i); params.push({p, name: str(w.name(p)), page: str(w.pageName(g))}); }
   for (const q of params) if (q.name in PATCH) w.set(q.p, PATCH[q.name]);
-  $("press").textContent = VOIDS
+  $("press").textContent = RANDOMS
+    ? "The buttons over the pots choose what they set; on the module you press any pot instead, and that works here too. The outputs run all the time. On the display each trace is one output's last few cycles, from -10 to 10 V."
+    : VOIDS
     ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for Decay, Gravity and Tone, center for the rest, and right to freeze the tail and let it go. That works here too. The display is what one short sound turns into over the next eight seconds."
     : CRUNCHES
     ? "The buttons over the pots choose what they set, a pot for each band. On the module you press a pot instead: left for the Levels, center for the Drives (again: the bands' Mixes), right for the splits and Mix. That works here too. On the display the line across is the clipper's ceiling: what rises over it crunches. The box on the right is the three bands together."
     : SPLITS
     ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for the high-pass, center for the low-pass, right for the slopes and the output, and a filter's again for its LFO (off until you turn it on). That works here too. Outputs 1 and 2 are both filters together; here 3 and 4 are the high-pass alone, 5 and 6 the low-pass."
     : SWEEPS
-    ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for band A, center for band B, right for the tape, and a band's again for its LFO. That works here too."
+    ? "The buttons over the pots choose what they set. On the module you press a pot instead: left for band A, center for band B, a band's again for its LFO, right for both bands' frequencies and the speed of both LFOs, and again for the tape. That works here too."
     : "The buttons over the pots choose what they set. On the module you press any pot instead; that works here too.";
-  $("tempoRow").hidden = $("trigger").hidden = !CLOCKS; $("leveller").hidden = SPLITS || VOIDS; if (CRUNCHES) $("leveller").firstChild.data = "Clipper ";
+  $("tempoRow").hidden = $("trigger").hidden = !CLOCKS; $("leveller").hidden = SPLITS || VOIDS || RANDOMS; if (CRUNCHES) $("leveller").firstChild.data = "Clipper ";
   $("trigger").onclick = () => { trigLeft = 480; };
   $("tempo").oninput = () => { bpm = +$("tempo").value; const k = $("source").value; if (k !== "file") source = groove(k); pos = 0; clockAt = 0; };
   buildControls(); buildJacks(); buildLfos();
+  if (RANDOMS) { // it makes no sound: only the presets stay
+    $("lfoBox").before(document.querySelector(".scope")); $("lfoBox").querySelector("h2").firstChild.data = "Modulators to patch ";
+    document.querySelector("main > p").firstChild.data = "A simulation that runs the plug-in's own code. Turn the pots: drag up and down, or click one and use the arrow keys. ";
+    for (const e of [$("play"), ...["source", "level", "volume", "bypass"].map(id => $(id).closest("label"))]) e.hidden = true;
+    document.querySelector(".side").setAttribute("aria-label", "Presets"); $("outs").previousElementSibling.lastElementChild.textContent = "";
+    $("scopeTitle").textContent = "The six outputs, the last 12 seconds"; $("scope").setAttribute("aria-label", "The six outputs over the last 12 seconds");
+    document.querySelector(".key").innerHTML = SIXCOLS.map((c, l) => `<span><b style="background:${c}"></b>LFO ${l + 1}</span>`).join("");
+  }
   if (VOIDS) { const b = document.createElement("button"); b.textContent = "Freeze"; b.id = "freeze"; b.onclick = () => pressPot(2); $("banks").append(b); }
   for (let i = 0; i < w.presetCount(); ++i) $("preset").add(new Option(str(w.presetName(i)), i));
   $("preset").onchange = () => load(+$("preset").value);

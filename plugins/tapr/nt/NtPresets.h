@@ -1,4 +1,4 @@
-// Presets on a plug-in's own menu (the disting NT versions of tapr, sweepr, splitr, crunchr and voidr): a parameter the
+// Presets on a plug-in's own menu (the disting NT versions of tapr, sweepr, splitr, crunchr, voidr and lfr): a parameter the
 // user turns to a name and presses to load.
 //
 // The parameter goes back to 0 once the preset is in. So a saved patch never holds a preset's number, and loading that
