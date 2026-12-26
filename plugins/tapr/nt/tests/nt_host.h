@@ -100,8 +100,10 @@ struct Slot
         a->v = v + 1;
         for (int p = 0; p < kNumParams; ++p)
             set (p, a->parameters[p].def);
+#ifndef NT_NO_AUDIO // (a plug-in without a left and right output)
         set (kOutLMode, 1);
         set (kOutRMode, 1);
+#endif
     }
     void set (int p, int value)
     {
@@ -166,6 +168,7 @@ static double rms (const std::vector<float>& x, size_t from)
     return std::sqrt (s / (double)(x.size () - from));
 }
 
+#ifndef NT_NO_AUDIO
 // The Preset menu: each one loads all it says and nothing it should not, sounds, and leaves a saved patch alone.
 [[maybe_unused]] static void presetMenu ()
 {
@@ -180,8 +183,10 @@ static double rms (const std::vector<float>& x, size_t from)
         CHECK (s.v[kPreset + 1] == 0 && named (s, 0) == "Choose" && named (s, n) == kPresets[n - 1].name, "preset %d", n);
         // every setting somewhere else first: what presets cover, and what they must not touch
         std::vector<int> before (kNumParams);
-        for (int p = 0; p < kPreset; ++p)
+        for (int p = 0; p < kNumParams; ++p)
         {
+            if (p == kPreset)
+                continue;
             const auto& d = s.a->parameters[p];
             if (p > kOutRMode)
                 s.set (p, d.def < d.max ? d.def + 1 : d.min);
@@ -192,8 +197,10 @@ static double rms (const std::vector<float>& x, size_t from)
         longest = std::max (longest, steps);
         CHECK (steps > 0 && steps < 400, "%s took %d steps", kPresets[n - 1].name, steps);
         int used = 0;
-        for (int p = 0; p < kPreset; ++p)
+        for (int p = 0; p < kNumParams; ++p)
         {
+            if (p == kPreset)
+                continue;
             const auto& d = s.a->parameters[p];
             int want = presetCovers (p) ? d.def : before[(size_t)p];
             for (const auto& e : kPresets[n - 1].set)
@@ -251,6 +258,8 @@ static double rms (const std::vector<float>& x, size_t from)
     CHECK (n < 1000, "held: %d steps", n);
     std::printf ("    %d presets, %.1f to %.1f dB against the sound going in; in after at most %d steps\n", kNumPresets, quietest, loudest, longest);
 }
+
+#endif
 
 // the display as an image (PGM)
 [[maybe_unused]] static void savePicture (Slot& s, const char* path)

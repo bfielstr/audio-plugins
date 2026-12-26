@@ -63,6 +63,7 @@ enum
     kTrigIn = kCv + 24,
     kTrigMode,
     kPreset,
+    kLfoSpeed,
     kNumParams
 };
 enum
@@ -118,20 +119,21 @@ const tapr::nt::Preset kPresets[] = {
     {"Default", {}},
     {"Clean Sweep", {{(int)kBandA + kFreq, 413}, {(int)kBandA + kQ, 664}, {(int)kBandA + kGain, 120}, {(int)kBandA + kRate, 472}, {(int)kBandB + kGain, 0}, {(int)kBandB + kDepth, 0}, {kTapeOn, 0}}},
     {"Slow Wobble", {{(int)kBandA + kFreq, 208}, {(int)kBandA + kQ, 332}, {(int)kBandA + kGain, 130}, {(int)kBandA + kRate, 472}, {(int)kBandA + kShape, 1}, {(int)kBandA + kDepth, 150}, {(int)kBandB + kQ, 445}, {(int)kBandB + kGain, -150}, {(int)kBandB + kRate, 388}, {(int)kBandB + kShape, 1}, {(int)kBandB + kDepth, -100}, {kDrive, 600}}},
-    {"Talking Mids", {{(int)kBandA + kFreq, 502}, {(int)kBandA + kQ, 552}, {(int)kBandA + kGain, 120}, {(int)kBandA + kRate, 722}, {(int)kBandA + kShape, 6}, {(int)kBandA + kDepth, 150}, {(int)kBandB + kFreq, 612}, {(int)kBandB + kQ, 595}, {(int)kBandB + kGain, -100}, {(int)kBandB + kDepth, 150}, {(int)kBandB + kPhase, 180}, {kLink, 1}, {kDrive, 500}, {kComp, 200}}},
+    {"Talking Mids", {{(int)kBandA + kFreq, 502}, {(int)kBandA + kQ, 552}, {(int)kBandA + kGain, 120}, {(int)kBandA + kRate, 722}, {(int)kBandA + kShape, 6}, {(int)kBandA + kDepth, 150}, {(int)kBandB + kFreq, 612}, {(int)kBandB + kQ, 595}, {(int)kBandB + kGain, -100}, {(int)kBandB + kDepth, 150}, {(int)kBandB + kPhase, 180}, {kLink, 1}, {kDrive, 500}}},
     {"Dark Tape", {{(int)kBandA + kFreq, 208}, {(int)kBandA + kQ, 332}, {(int)kBandA + kGain, 130}, {(int)kBandA + kRate, 388}, {(int)kBandA + kDepth, 50}, {(int)kBandB + kQ, 445}, {(int)kBandB + kGain, -150}, {(int)kBandB + kRate, 388}, {(int)kBandB + kDepth, 50}, {(int)kBandB + kPhase, 90}, {kDrive, 850}, {kSpeed, 250}, {kComp, 600}}},
     {"Gain Swells", {{(int)kBandA + kGain, 40}, {(int)kBandA + kGainDepth, 120}, {(int)kBandB + kGain, -60}, {(int)kBandB + kGainDepth, -90}}},
     {"Gain Only", {{(int)kBandA + kDepth, 0}, {(int)kBandA + kGain, 0}, {(int)kBandA + kGainDepth, 150}, {(int)kBandA + kRate, 639}, {(int)kBandB + kDepth, 0}, {(int)kBandB + kGain, 0}, {(int)kBandB + kGainDepth, 120}, {(int)kBandB + kRate, 639}, {(int)kBandB + kPhase, 180}, {kDrive, 600}}},
     {"B Against A", {{(int)kBandA + kGain, 130}, {(int)kBandA + kGainDepth, 60}, {(int)kBandA + kDepth, 100}, {(int)kBandA + kRate, 722}, {(int)kBandB + kGain, -150}, {(int)kBandB + kGainDepth, 60}, {(int)kBandB + kDepth, 100}, {(int)kBandB + kPhase, 180}, {kLink, 1}}},
     {"In Time (clock)", {{(int)kBandA + kSync, 1}, {(int)kBandB + kSync, 1}, {(int)kBandB + kDivision, 11}}},
     {"Still (CV only)", {{(int)kBandA + kLfo, 0}, {(int)kBandB + kLfo, 0}}},
+    {"Random", {{(int)kBandA + kRate, 345}, {(int)kBandA + kShape, 6}, {(int)kBandA + kFreq, 350}, {(int)kBandA + kDepth, 300}, {(int)kBandB + kRate, 300}, {(int)kBandB + kShape, 6}, {(int)kBandB + kFreq, 480}, {(int)kBandB + kDepth, 300}, {(int)kBandB + kGainDepth, 60}}}, // (0.17 and 0.12 Hz)
     {"Zap (trigger)", {{(int)kBandA + kDepth, 400}, {(int)kBandA + kQ, 600}, {(int)kBandA + kRate, 688}, {(int)kBandB + kDepth, 400}, {(int)kBandB + kRate, 688}, {kTrigMode, 2}}},
     {"Zap Gain (trigger)", {{(int)kBandA + kGain, 0}, {(int)kBandA + kGainDepth, 180}, {(int)kBandA + kDepth, 400}, {(int)kBandA + kQ, 600}, {(int)kBandA + kRate, 722}, {(int)kBandB + kGain, 0}, {(int)kBandB + kGainDepth, -180}, {(int)kBandB + kRate, 722}, {kTrigMode, 2}}},
     {"Zap Up (trigger)", {{(int)kBandA + kFreq, 378}, {(int)kBandA + kDepth, -300}, {(int)kBandA + kRate, 688}, {(int)kBandB + kDepth, -200}, {(int)kBandB + kRate, 688}, {kTrigMode, 2}}},
     {"Resync (trigger)", {{(int)kBandA + kRate, 688}, {(int)kBandB + kRate, 688}, {kTrigMode, 1}}},
 };
 constexpr int kNumPresets = ARRAY_SIZE (kPresets);
-constexpr bool presetCovers (int p) { return (p >= kBandA && p < kLevel) || p == kTrigMode; }
+constexpr bool presetCovers (int p) { return (p >= kBandA && p < kLevel) || p == kTrigMode || p == kLfoSpeed; }
 
 const _NT_parameter kParameters[] = {
     NT_PARAMETER_AUDIO_INPUT ("Left input", 1, 1)
@@ -142,9 +144,9 @@ const _NT_parameter kParameters[] = {
     BAND ("B", 378, 526, -180, 530) // 320 Hz, Q 2.25, -18 dB, 0.81 Hz
     P ("LFO Link", 0, 1, 0, kNT_unitEnum, kNT_scalingNone, kOffOn)
     P ("Tape", 0, 1, 1, kNT_unitEnum, kNT_scalingNone, kOffOn)
-    P ("Drive", 0, 1000, 750, kNT_unitPercent, kNT_scaling10, nullptr)
-    P ("Speed", 0, 1000, 800, kNT_unitPercent, kNT_scaling10, nullptr)
-    P ("Compression", 0, 1000, 350, kNT_unitPercent, kNT_scaling10, nullptr)
+    P ("Drive", 0, 1000, 1000, kNT_unitPercent, kNT_scaling10, nullptr)
+    P ("Speed", 0, 1000, 1000, kNT_unitPercent, kNT_scaling10, nullptr)
+    P ("Compression", 0, 1000, 200, kNT_unitPercent, kNT_scaling10, nullptr)
     P ("Mix", 0, 1000, 1000, kNT_unitPercent, kNT_scaling10, nullptr)
     P ("Output", -240, 120, -44, kNT_unitDb, kNT_scaling10, nullptr)
     P ("Soft Clip", 0, 1, 1, kNT_unitEnum, kNT_scalingNone, kOffOn)
@@ -166,12 +168,14 @@ const _NT_parameter kParameters[] = {
     NT_PARAMETER_CV_INPUT ("Trigger input", 0, 3)
     P ("Trigger mode", 0, 2, 0, kNT_unitEnum, kNT_scalingNone, kTriggerModes)
     PRESET_PARAMETER (kNumPresets)
+    P ("LFO speed", -400, 400, 0, kNT_unitHasStrings, kNT_scalingNone, nullptr) // (hundredths of an octave)
 };
 static_assert (ARRAY_SIZE (kParameters) == kNumParams, "one definition for each index");
 
 #define BAND_PAGE(b) {(int)b + kFreq, (int)b + kQ, (int)b + kGain, (int)b + kLfo, (int)b + kSync, (int)b + kDivision, (int)b + kRate, (int)b + kShape, (int)b + kDepth, (int)b + kGainDepth, (int)b + kPhase}
 const uint8_t kPageA[] = BAND_PAGE (kBandA);
-const uint8_t kPageB[] = {(int)kBandB + kFreq, (int)kBandB + kQ, (int)kBandB + kGain, (int)kBandB + kLfo, kLink, (int)kBandB + kSync, (int)kBandB + kDivision, (int)kBandB + kRate, (int)kBandB + kShape, (int)kBandB + kDepth, (int)kBandB + kGainDepth, (int)kBandB + kPhase};
+const uint8_t kPageB[] = {(int)kBandB + kFreq, (int)kBandB + kQ, (int)kBandB + kGain, (int)kBandB + kLfo, (int)kBandB + kSync, (int)kBandB + kDivision, (int)kBandB + kRate, (int)kBandB + kShape, (int)kBandB + kDepth, (int)kBandB + kGainDepth, (int)kBandB + kPhase};
+const uint8_t kPageBoth[] = {kLfoSpeed, kLink};
 const uint8_t kPageTape[] = {kDrive, kSpeed, kComp, kTapeOn};
 const uint8_t kPageOutput[] = {kMix, kOutput, kSoftClip, kHardClip, kLevel};
 const uint8_t kPageClock[] = {kClock, kTempo, kPulse, kClockIn, kResetIn};
@@ -181,7 +185,7 @@ const uint8_t kPageCv[] = {CV_ROW (0), CV_ROW (1), CV_ROW (2), CV_ROW (3), CV_RO
 const uint8_t kPageRouting[] = {kInL, kInR, kOutL, kOutLMode, kOutR, kOutRMode};
 const uint8_t kPagePreset[] = {kPreset};
 #define PAGE(n, g, p) {.name = n, .numParams = ARRAY_SIZE (p), .group = g, .unused = {}, .params = p},
-const _NT_parameterPage kPages[] = {PAGE ("Presets", 0, kPagePreset) PAGE ("Band A", 0, kPageA) PAGE ("Band B", 0, kPageB) PAGE ("Tape", 0, kPageTape) PAGE ("Output", 0, kPageOutput) PAGE ("Trigger", 0, kPageTrigger) PAGE ("Clock", 0, kPageClock) PAGE ("CV", 0, kPageCv)
+const _NT_parameterPage kPages[] = {PAGE ("Presets", 0, kPagePreset) PAGE ("Band A", 0, kPageA) PAGE ("Band B", 0, kPageB) PAGE ("Both LFOs", 0, kPageBoth) PAGE ("Tape", 0, kPageTape) PAGE ("Output", 0, kPageOutput) PAGE ("Trigger", 0, kPageTrigger) PAGE ("Clock", 0, kPageClock) PAGE ("CV", 0, kPageCv)
                                         PAGE ("Routing", 0, kPageRouting)};
 const _NT_parameterPages kParameterPages = {.numPages = ARRAY_SIZE (kPages), .pages = kPages};
 
@@ -191,24 +195,27 @@ struct SweeprNt : _NT_algorithm
     nt::SweeprEngine* engine; // in the fast (DTC) memory
     float level = 5.0f, invLevel = 0.2f; // volts at 0 dBFS
     nt::LfoInputs lfoInputs;
-    uint8_t bank = 0;
+    uint8_t bank = 5; // kBankMain
     tapr::nt::PresetMenu presets;
 };
 using Plugin = SweeprNt; // (for the tests and the simulation)
 
-// The pots' banks. Press the left pot for band A, the center one for band B, the right one for the tape; press a
-// band's again for its LFO. A band's LFO bank has its Division, or its Rate when Sync is off.
+// The pots' banks. It opens with both bands' frequencies and the speed of both LFOs. Press the left pot for band A, the
+// center one for band B, a band's again for its LFO, the right one for the first bank, and again for the tape. A band's LFO bank has its Division, or its Rate when Sync is off.
 enum
 {
     kBankA,
     kBankALfo,
     kBankB,
     kBankBLfo,
-    kBankTape
+    kBankTape,
+    kBankMain
 };
 int potParam (const SweeprNt& self, int i)
 {
-    static const uint8_t tape[3] = {kDrive, kSpeed, kComp};
+    static const uint8_t tape[3] = {kDrive, kSpeed, kComp}, both[3] = {(int)kBandA + kFreq, kLfoSpeed, (int)kBandB + kFreq};
+    if (self.bank == kBankMain)
+        return both[i];
     if (self.bank == kBankTape)
         return tape[i];
     const int b = self.bank < kBankB ? kBandA : kBandB;
@@ -288,6 +295,7 @@ void parameterChanged (_NT_algorithm* base, int p)
             break;
         case kTempo: e.clock.bpm = v * 0.1; break;
         case kTrigMode: e.triggerMode = v; break;
+        case kLfoSpeed: e.setSpeed (v * 0.01); break;
         case kPreset: self->presets.choose (v, kNumPresets); break;
         default: break;
     }
@@ -391,6 +399,12 @@ int parameterString (_NT_algorithm* base, int p, int v, char* buff)
 {
     if (p == kPreset)
         return ((SweeprNt*)base)->presets.text (buff, v, kPresets, kNumPresets);
+    if (p == kLfoSpeed)
+    {
+        const float x = (float)nt::exp2d (v * 0.01);
+        buff[0] = 'x';
+        return 1 + NT_floatToString (buff + 1, x, x < 9.995f ? 2 : 1);
+    }
     if (p < kBandA || p >= kLink)
         return 0;
     switch ((p - kBandA) % kBandFields)
@@ -449,7 +463,7 @@ bool draw (_NT_algorithm* base)
             last[which] = y;
         }
     }
-    const int lit = self->bank == kBankTape ? -1 : self->bank / 2;
+    const int lit = self->bank >= kBankTape ? -1 : self->bank / 2;
     for (int b = 0; b < kBands; ++b)
     {
         const int x = std::clamp ((int)(nt::log2d (engine.hzNow[b] / 20.0) / kOctaves * kWidth), 1, kWidth - 1), y = std::clamp (yAt (engine.dbNow[b]), kTop + 1, kBottom - 1);
@@ -482,7 +496,7 @@ void customUi (_NT_algorithm* base, const _NT_uiData& data)
     const uint32_t pressed = data.controls & ~data.lastButtons;
     if (pressed & (kNT_potButtonL | kNT_potButtonC | kNT_potButtonR))
     {
-        self->bank = pressed & kNT_potButtonR   ? kBankTape
+        self->bank = pressed & kNT_potButtonR   ? (self->bank == kBankMain ? kBankTape : kBankMain)
                      : pressed & kNT_potButtonL ? (self->bank == kBankA ? kBankALfo : kBankA)
                                                 : (self->bank == kBankB ? kBankBLfo : kBankB);
         NT_requestSetupUi (); // (the pots pick the new bank's values up softly)

@@ -2,7 +2,7 @@
 
 [sweepr](../README.md) as a plug-in for Expert Sleepers' disting NT: two EQ bands, each moved by its own LFO, into
 the tape stage. It opens with A at 128 Hz, +18 dB (Q 2) and B at 320 Hz, -18 dB (Q 2.25), both sweeping 2 octaves up and down, free-running at 0.77
-and 0.81 Hz. On top of the desktop plug-in, each LFO can move its band's **gain** as well as its frequency. It
+and 0.81 Hz, with the tape at full **Drive** and **Speed** and **Compression** at 20 %. On top of the desktop plug-in, each LFO can move its band's **gain** as well as its frequency. It
 needs firmware **1.15 or later**. It has been tested against the desktop engine on a computer, not yet on a module.
 
 ## Install
@@ -14,11 +14,13 @@ MicroSD card, restart the module, check it under **Misc > Plug-ins > View info**
 
 | Press | Left pot | Center pot | Right pot |
 |---|---|---|---|
+| (it opens here) | **A Freq** | **LFO speed** | **B Freq** |
 | the left pot | **A Freq** | **A Q** | **A Gain** |
 | the left pot again | **A Rate** (or **A Division**) | **A Freq depth** | **A Gain depth** |
 | the center pot | **B Freq** | **B Q** | **B Gain** |
 | the center pot again | **B Rate** (or **B Division**) | **B Freq depth** | **B Gain depth** |
-| the right pot | **Drive** | **Speed** | **Compression** |
+| the right pot | **A Freq** | **LFO speed** | **B Freq** |
+| the right pot again | **Drive** | **Speed** | **Compression** |
 
 The encoders reach every parameter. Inputs 5 to 12 modulate the main ones (below); any other can be modulated with
 the module's own CV mapping.
@@ -34,7 +36,9 @@ Each band has one (**LFO** turns it off):
 - **Shape**, **Phase**: as on the desktop. Both depths follow the same LFO.
 - **Sync** off (the default): it runs free at **Rate** (0.01 to 40 Hz). On: a cycle is **Division** long, in time with
   the clock.
-- **LFO Link** (Band B's page): B follows A's LFO, **B Phase** its offset (180: against A), with B's own depths.
+- **LFO speed** (the **Both LFOs** page): multiplies both rates, x0.06 to x16 (x1 in the middle). With Sync on it goes in
+  steps of two, so the LFOs stay in time.
+- **LFO Link** (on the same page): B follows A's LFO, **B Phase** its offset (180: against A), with B's own depths.
 
 While **Gain depth** is not 0 or a CV moves the gain, cuts shallower than 2.4 dB are wider than the same setting standing still, so a gain
 that swings through 0 dB does not ring. Deeper cuts and all boosts are the same.
@@ -98,7 +102,7 @@ Routing, **0 dB level**, mono and **Drive** to **Hard Clip** are as in [tapr](..
 
 The first page, **Presets**, has one setting: turn it to a name and press to load it.
 
-Default, Clean Sweep, Slow Wobble, Talking Mids, Dark Tape, Gain Swells, Gain Only, B Against A, In Time (clock), Still (CV only), Zap (trigger), Zap Gain (trigger), Zap Up (trigger), Resync (trigger).
+Default, Clean Sweep, Slow Wobble, Talking Mids, Dark Tape, Gain Swells, Gain Only, B Against A, In Time (clock), Still (CV only), Random, Zap (trigger), Zap Gain (trigger), Zap Up (trigger), Resync (trigger).
 
 A preset sets the sound and leaves the routing, the CV inputs and the levels in volts alone. Those marked *(trigger)* wait for triggers at **Trigger input** (input 3), and the one marked *(clock)*
 follows the **Clock** page. The menu then

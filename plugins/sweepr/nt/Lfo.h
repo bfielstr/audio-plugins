@@ -175,6 +175,12 @@ public:
     bool link = false; // the second follows the first
     int triggerMode = kRestart;
     Clock clock;
+    // both LFOs faster or slower by this many octaves; the synced ones by whole octaves, so they stay in time
+    void setSpeed (double octaves)
+    {
+        speed = octaves;
+        syncSpeed = exp2d (floorInt (octaves + 0.5));
+    }
 
     void resetLfos ()
     {
@@ -217,9 +223,10 @@ protected:
         double rate[2];
         for (int b = 0; b < 2; ++b)
         {
-            rate[b] = rateOctaves[b] != 0.0f ? std::clamp (c[b]->rateHz * exp2d (rateOctaves[b]), 0.001, 100.0) : c[b]->rateHz;
+            const double octaves = rateOctaves[b] + speed;
+            rate[b] = octaves != 0.0 ? std::clamp (c[b]->rateHz * exp2d (octaves), 0.001, 100.0) : c[b]->rateHz;
             // how far its single run has come
-            const double by = c[b]->sync ? std::max (0.0, beatNow - lastBeat) / kDivBeats[c[b]->div] : rate[b] / sr * m;
+            const double by = c[b]->sync ? std::max (0.0, beatNow - lastBeat) * syncSpeed / kDivBeats[c[b]->div] : rate[b] / sr * m;
             run[b].shot = std::min (1.0, run[b].shot + by);
         }
         lastBeat = beatNow;
@@ -233,7 +240,7 @@ protected:
                 v[b] = lfoShape (l.shape, shots + c[b]->phase + std::min (run[lead].shot, 1.0 - 1e-9), kSeed[lead]);
             else
             {
-                const double at = l.sync ? (beatNow - syncFrom) / kDivBeats[l.div] : run[lead].cycles + rate[lead] / sr * middle;
+                const double at = l.sync ? (beatNow - syncFrom) * syncSpeed / kDivBeats[l.div] : run[lead].cycles + rate[lead] / sr * middle;
                 v[b] = lfoShape (l.shape, at + c[b]->phase, kSeed[lead]);
             }
         }
@@ -253,6 +260,7 @@ private:
         double cycles = 0.0, shot = 1.0; // (shot: of one cycle since the trigger)
     };
     Run run[2];
+    double speed = 0.0, syncSpeed = 1.0;
     double syncFrom = 0.0, lastBeat = 0.0; // beats: where a trigger restarted the synced LFOs; the last chunk
     int shots = 0;
 };
