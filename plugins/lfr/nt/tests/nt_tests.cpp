@@ -186,6 +186,29 @@ static void ui (const char* picture)
     d.pots[2] = 0.75f;
     s.f->customUi (s.a, d);
     CHECK (gLastParam == kOffset && gLastValue == 50, "Offset by its pot: %d", gLastValue);
+    // the display: a middle line for each LFO that has an output, and no more
+    auto lanes = [] (Slot& slot) {
+        std::fill (std::begin (NT_screen), std::end (NT_screen), 0);
+        slot.engine () = nt::LfrEngine (); // (its traces are flat, over the middle line)
+        slot.f->draw (slot.a);
+        int n = 0;
+        for (int i = 1, before = NT_screen[34 * 128] >> 4; i < 256; ++i)
+        {
+            const int c = i & 1 ? NT_screen[34 * 128 + i / 2] & 15 : NT_screen[34 * 128 + i / 2] >> 4;
+            n += (before != 0) && !c;
+            before = c;
+        }
+        return n;
+    };
+    for (int n = 0; n <= kLfos; ++n)
+    {
+        Slot some;
+        for (int l = 0; l < kLfos; ++l)
+            some.set (kOut + 2 * l, l < n ? 13 + l : 0);
+        CHECK (lanes (some) == n, "%d LFOs on the display, not %d", lanes (some), n);
+    }
+    Slot first;
+    CHECK (lanes (first) == 4, "%d LFOs on the display at first", lanes (first));
     // off, replacing, and any settings, over a short run
     allOn (s);
     s.set (kOut + 3, 1);

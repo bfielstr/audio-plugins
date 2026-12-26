@@ -175,31 +175,40 @@ int parameterString (_NT_algorithm* base, int p, int v, char* buff)
     return len;
 }
 
-// The display: the last few cycles of each LFO, -10 to 10 V, and where it is now.
+// The display: the last few cycles of each LFO that has an output, -10 to 10 V, its number and where it is now.
 _NT_DRAM_SECTION
 bool draw (_NT_algorithm* base)
 {
     auto* self = (LfrNt*)base;
     const nt::LfrEngine& e = *self->engine;
-    constexpr int kMiddle = 34, kHalf = 20, kPitch = 43, kPoints = nt::LfrEngine::kPoints;
+    constexpr int kMiddle = 34, kHalf = 20, kPoints = nt::LfrEngine::kPoints;
+    static const char* const kNumbers[nt::kLfos] = {"1", "2", "3", "4", "5", "6"};
     auto height = [] (float volts) { return kMiddle - (int)(volts * (float)kHalf / nt::kMostVolts + (volts < 0.0f ? -0.5f : 0.5f)); };
+    int used = 0, lane = 0;
+    for (int l = 0; l < nt::kLfos; ++l)
+        used += self->v[kOut + 2 * l] > 0;
+    if (!used)
+        NT_drawText (128, kMiddle, "No outputs chosen", 8, kNT_textCentre, kNT_textTiny);
     for (int l = 0; l < nt::kLfos; ++l)
     {
-        const int x = l * kPitch;
-        const bool used = self->v[kOut + 2 * l] > 0;
-        NT_drawShapeI (kNT_line, x, kMiddle, x + kPoints, kMiddle, 2);
-        int last = 0;
+        if (self->v[kOut + 2 * l] <= 0)
+            continue;
+        const int left = 256 * lane / used, width = 256 / used - 5;
+        ++lane;
+        NT_drawShapeI (kNT_line, left, kMiddle, left + width, kMiddle, 2);
+        int lastX = 0, lastY = 0;
         for (int i = 0; i < kPoints; ++i)
         {
             const int at = e.oldest + i < kPoints ? e.oldest + i : e.oldest + i - kPoints;
-            const int y = height ((float)e.trace[l][at] * (1.0f / 12.0f));
+            const int x = left + width * i / (kPoints - 1), y = height ((float)e.trace[l][at] * (1.0f / 12.0f));
             if (i)
-                NT_drawShapeI (kNT_line, x + i - 1, last, x + i, y, used ? 8 : 3);
-            last = y;
+                NT_drawShapeI (kNT_line, lastX, lastY, x, y, 8);
+            lastX = x;
+            lastY = y;
         }
         const int y = height (e.now[l]);
-        if (used)
-            NT_drawShapeI (kNT_rectangle, x + kPoints - 2, y - 1, x + kPoints, y + 1, 15);
+        NT_drawShapeI (kNT_rectangle, left + width - 2, y - 1, left + width, y + 1, 15);
+        NT_drawText (left, 54, kNumbers[l], 6, kNT_textLeft, kNT_textTiny);
     }
     const int potX[3] = {43, 128, 213};
     for (int i = 0; i < 3; ++i)

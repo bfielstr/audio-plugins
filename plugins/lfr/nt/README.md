@@ -38,7 +38,7 @@ The random voltages come in the same order each time the algorithm is loaded.
 The **CV** page has an input for **Rate** (1 V: twice as fast), **Amplitude** and **Offset** (1 V adds 1 V). They are off until
 you choose an input.
 
-The display shows each LFO's last few cycles, from -10 to 10 V.
+The display shows the last few cycles of each LFO that has an output (four at first), from -10 to 10 V.
 
 ## Presets
 
